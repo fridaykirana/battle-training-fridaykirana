@@ -1,4 +1,62 @@
-// fridaykirana — battle.training Armor controller v4 (Season 3 aware, Season 2 safe)
+// fridaykirana — battle.training Armor controller v11 (Season 3 aware, Season 2 safe)
+// v11 = v10 + lock completion under fire (trace of scr_105db1c16e80 vs
+// musetank: our lock reset at lk2 when the spotting drone evaded west
+// and broke LOS; wounded carrier#2 retreated to spawn for ~500 ticks
+// leaving carrier#1 alone to die; enemy completed 6 locks to our 2).
+// v11: evasion preserves focus LOS from lock>=1, drones hold position
+// to finish a lock>=10 instead of evading, wounded carriers retreat
+// to sensor-scored shadow stage spots (not spawn), lone carrier pulls
+// back when partner retreats and drones are thin.
+// v10 = v9 + drone pair cohesion (trace of scr_a2ae06208720 vs hiii:
+// our hunter flew east alone into two spotters' LOS — enemy drone#7
+// south and #8 home guard — enemy lock started t141, ours t181 because
+// our sweeper was sweeping north alone and terrain blocked our hunter's
+// LOS until it closed to 18 tiles; hunter died t208). v10: both drones
+// shadow the same focus until tick 700, hunter holds 32 tiles until a
+// friendly carrier is within 42 of the focus (then closes to 22),
+// carriers open at centre-12.
+// v9 = v8 + lock completion & centre survival (trace of scr_e8d349af435f
+// vs musetank: we led 6432-2142, drones lived to t2500+, but our locks
+// peaked at 42 and reset — hunter drones held the focus at 34-36 tiles,
+// the sensor edge, where LOS flickers; enemy drones closed to 17 tiles
+// and completed locks, killing both centre carriers). v9: hunter orbit
+// 20-24 with a close-hold at lock>=25, centre contest spots scored
+// against ACTUAL enemy sensors, carrier relocation at exposure>=12 in
+// the centre, wounded carriers retreat when a lock builds on them.
+// v8 = v7 + lock-race discipline (trace of scr_51dade4a2aa9 vs musetank:
+// both locks started t~95; ours flipped target #8->#7 at lock 5 (sticky
+// threshold 12 not reached) and again #7->#8 at t~150 when #7 flickered
+// out of contacts during our drone's evasion; enemy lock never reset,
+// fired t145, our drone died t170 with our carriers 49-51 tiles from
+// their drones). v8: sticky lock from 1 tick (never switch while the
+// target is in contacts), carriers close on drone targets from lock 1,
+// opening advance to centre-18 before contact, both drones keep the
+// focus visible while a lock builds (evasion preserves LOS to focus).
+// v7 = v6 + forward carriers (v6 scrimmage: 0 points vs sentinel/musetank
+// hill_locked — carriers staged 30-38 west of centre were >40 from the
+// enemy spotter drone when our lock completed, and centreSafe blocked
+// contest whenever enemy carriers were located near centre; enemy farmed
+// a flank unopposed). v7: carriers contest centre shadow spots with
+// drones alive, carrier2 takes a 36-tile firing point on the enemy
+// spotter drone, stage spots move to 20-32 from centre, flank farming
+// no longer requires owning the centre. v6 = v5 + drone-war race fixes from v5 scrimmage autopsies vs the top
+// ladder (hiii/musetank/jarvis: our drones died at ticks 160-388, enemy
+// carriers locked them at ticks 136-191, our carriers fired 0 shots):
+//  - Stable shared focus: id tie-breaks everywhere + sticky lock from 12
+//    ticks. v5 sorted spotting drones by hpFrac only; full-HP ties flipped
+//    with contact order, resetting our lock while enemy carriers held one
+//    target and fired first.
+//  - Drone evasion at exposure >=8 (was 22), 18-tile ring biased to our
+//    side: at 22 the drone had ~28 ticks to break LOS and died mid-move.
+//  - Drone depth clamp: no drone goal deeper than centre+10 toward the
+//    enemy unless a friendly carrier is within 45 tiles to punish the
+//    spotter. v5 drones swept to x~73-94 before our carriers were in
+//    firing position and were picked off for free.
+//  - Anti-drone close-in from lock 20 (was 35) so carriers are in range
+//    when the 50-tick lock completes.
+//  - No centre contest with zero drones vs live enemy carriers: blind
+//    carriers in the centre are spotted by enemy drones and killed from
+//    34+ tiles (hiii g1: carrier died tick 1098 in the centre).
 // v4 adopts tactics proven by the bots that beat v3 (replay autopsies in
 // taktik-musuh-yang-menang.md), reimplemented from scratch here:
 //  - Firing-lane discipline (m_46a255bc2f95 g1: our patrol scout parked in
@@ -39,6 +97,30 @@
 // vision so missile locks (50 ticks visible) almost always complete;
 // carriers capture objectives and kite at 32-38 tiles, outside MBT gun
 // range 30 but inside lock range 40. MBT/scout logic remains as fallback.
+//
+// v5 changes after scrimmage autopsies vs the 2000+ ladder top (hiii,
+// jarvis-vanguard, musetank, sentinel, iron-bastion: 0 wins in 12 sets,
+// eliminated by tick ~500-1500 with zero missiles fired):
+//  - Root cause was vision: our drones sat at static stations watching the
+//    centre (moved 18-58 tiles/game) while top drones roamed 230-1060
+//    tiles, found our centre-sitting carrier before tick 500, and both
+//    enemy carriers locked and killed it. Our carriers never locked
+//    anything: enemy carriers at their fire points were outside station
+//    LOS, and our target filter excluded drones entirely.
+//  - Drones are now hunters: continuous search sweeps + shadowing located
+//    enemy carriers at 27-33 tiles, with per-tick exposure accounting
+//    (enemy sensor LOS on us) and dash-to-shadow evasion before a 50-tick
+//    lock completes. A static drone is a dead drone (1 missile = kill).
+//  - Carriers target the eyes first (spotting drone), then enemy carriers,
+//    then the centre sitter of any kind (v4 ignored APC sitters), with
+//    sticky locks and shared focus. Centre entry is gated on the located
+//    enemy-carrier picture; in-centre carriers micro-move between shadow
+//    spots and relocate on exposure instead of sitting static.
+//  - CENTRE_OPENS now reads rules.objectives.centreOpensAt (500); v4 read
+//    a nonexistent field, got 0, and parked a carrier in the centre from
+//    tick 0 — the exact spot top bots pre-locked at tick ~485.
+//  - With both drones dead, carriers self-spot at 14-18 tiles instead of
+//    kiting blind at 33 (set m_020bf55d95fc g2: one shot all game).
 // Doctrine:
 //  - MBT-1 hides inside the centre radius behind cover: contests the centre
 //    without being seen, so the enemy scores nothing there.
@@ -70,6 +152,9 @@ let SHADOW_SPOTS = [];    // per objective: tiles hidden even from drone height
 let SUPPORT_SPOT = null;  // MBT-2 firing spot outside centre, own side
 let LINE_SPOTS = [];      // anti-phalanx firing line: two offset points, own side
 let DRONE_STATIONS = [];  // [own-side, foe-side] stations with LOS into centre
+let SEARCH_WPS = [];      // drone search ring waypoints around the centre
+let STAGE_SPOTS = [];     // carrier staging cover points on our side of centre
+let CENTRE_SHADOW_IN = []; // shadow spots inside the centre radius
 let SUPPORT_PUSH = null;  // support MBT centre-edge point (offset from hider)
 let LAST_HP = new Map();  // unit id -> hp last tick (missile-hit detection)
 let MISSILE_HIT_TICK = -9999;
@@ -257,6 +342,110 @@ function computeDroneStations() {
     stations.push(best);
   }
   return stations;
+}
+
+// ---- v5 vision model -------------------------------------------------
+// Enemy sensor picture from contacts + extrapolated memory. A lock needs
+// 50 consecutive ticks of team-visibility, so what kills us is sustained
+// exposure: ticks where any enemy sensor holds LOS on our unit.
+function sensorOf(kind) {
+  const s = R.units[kind] || {};
+  return { range: s.sensorRange || FP * 16, eye: s.eyeHeight ?? 5 };
+}
+function targetHOf(kind) { return ((R.units[kind] || {}).eyeHeight ?? 5) >> 1; }
+
+function enemySensors(o) {
+  const out = [];
+  const seen = new Set();
+  for (const c of o.contacts) {
+    const s = sensorOf(c.kind);
+    out.push({ id: c.id, kind: c.kind, x: c.x, y: c.y, range: s.range, eye: s.eye, fresh: true });
+    seen.add(c.id);
+  }
+  for (const m of MEM.values()) {
+    if (seen.has(m.id)) continue;
+    const age = o.tick - m.tick;
+    const maxAge = m.kind === "drone" ? 90 : m.kind === "missile" ? 160 : 120;
+    if (age > maxAge) continue;
+    const s = sensorOf(m.kind);
+    out.push({ id: m.id, kind: m.kind, x: Math.round(m.x + m.vx * age), y: Math.round(m.y + m.vy * age), range: s.range, eye: s.eye, fresh: false });
+  }
+  return out;
+}
+
+// returns the sensor holding LOS on u, or null. LOS model mirrors the
+// engine: sensor eye height to target eyeHeight>>1, range-capped.
+function exposedBy(u, sensors) {
+  const th = targetHOf(u.kind);
+  for (const s of sensors) {
+    if (dist(u.x, u.y, s.x, s.y) > s.range) continue;
+    if (segClear(s.x, s.y, u.x, u.y, s.eye, th)) return s;
+  }
+  return null;
+}
+
+// located enemy carriers (contact or fresh memory), extrapolated
+function foeCarriers(o) {
+  const out = [];
+  const seen = new Set();
+  for (const c of o.contacts) if (c.kind === "missile") { out.push({ id: c.id, x: c.x, y: c.y, hpFrac: c.hpFrac, age: 0 }); seen.add(c.id); }
+  for (const m of MEM.values()) {
+    if (m.kind !== "missile" || seen.has(m.id)) continue;
+    const age = o.tick - m.tick;
+    if (age <= 220) out.push({ id: m.id, x: Math.round(m.x + m.vx * age), y: Math.round(m.y + m.vy * age), hpFrac: m.hpFrac, age });
+  }
+  return out;
+}
+
+// drone search ring: points around the centre at sensor-friendly radius,
+// biased to the enemy half so sweeps find carriers before they set up
+function computeSearchWps() {
+  const ob = OBJS[CENTRE_IDX];
+  const wps = [];
+  const foeA = angleTo(ob.x, ob.y, ENEMY_SPAWN[0], ENEMY_SPAWN[1]) / FULL * 2 * Math.PI;
+  for (let k = 0; k < 10; k++) {
+    const a = foeA + (k / 10) * 2 * Math.PI;
+    const rr = ob.radius + FP * (20 + (k % 3) * 4);
+    wps.push({ x: Math.round(ob.x + Math.cos(a) * rr), y: Math.round(ob.y + Math.sin(a) * rr) });
+  }
+  // lane points toward the enemy spawn (carriers stage on their side)
+  for (const d of [18, 30]) {
+    wps.push({ x: Math.round(ob.x + Math.cos(foeA) * (ob.radius + FP * d)), y: Math.round(ob.y + Math.sin(foeA) * (ob.radius + FP * d)) });
+  }
+  return wps;
+}
+
+// carrier staging cover: passable points on our side of the centre,
+// 10-18 tiles out, preferring tiles a drone at ring viewpoints cannot see
+function computeStageSpots() {
+  const ob = OBJS[CENTRE_IDX];
+  const views = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k * FULL) / 8 / FULL * 2 * Math.PI;
+    views.push([Math.round(ob.x + Math.cos(a) * (ob.radius + FP * 20)), Math.round(ob.y + Math.sin(a) * (ob.radius + FP * 20))]);
+  }
+  views.push([ENEMY_SPAWN[0], ENEMY_SPAWN[1]]);
+  const ourA = angleTo(ob.x, ob.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+  const cands = [];
+  // stage 30-38 tiles from the centre: outside MBT gun range (30) even
+  // when an MBT sits on the near edge of the radius (phalanx diagnosis:
+  // radius+8 stage spots parked carriers inside shell range)
+  for (const off of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) for (const extra of [14, 18, 22, 26]) {
+    const px = Math.round(ob.x + Math.cos(ourA + off) * (ob.radius + FP * extra));
+    const py = Math.round(ob.y + Math.sin(ourA + off) * (ob.radius + FP * extra));
+    const t = tileOf(px, py);
+    if (t[0] < 0 || t[1] < 0 || t[0] >= W || t[1] >= H || !PASS[t[1] * W + t[0]]) continue;
+    let hidden = 0;
+    for (const v of views) if (!segClear(v[0], v[1], px, py, 40, 2)) hidden++;
+    cands.push({ x: px, y: py, score: hidden * 10 - extra * 0.3 - Math.abs(off) * 2 });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const c of cands) {
+    if (picked.every(p => dist(p.x, p.y, c.x, c.y) >= FP * 4)) picked.push(c);
+    if (picked.length >= 5) break;
+  }
+  return picked.length ? picked : [{ x: SPAWN[0], y: SPAWN[1] }];
 }
 
 function computeLineSpots() {
@@ -501,9 +690,13 @@ globalThis.controller = {
     SUPPORT_SPOT = computeSupportSpot();
     LINE_SPOTS = computeLineSpots();
     DRONE_STATIONS = computeDroneStations();
+    SEARCH_WPS = computeSearchWps();
+    STAGE_SPOTS = computeStageSpots();
+    CENTRE_SHADOW_IN = (SHADOW_SPOTS[CENTRE_IDX] || []).filter(s => dist(s.x, s.y, OBJS[CENTRE_IDX].x, OBJS[CENTRE_IDX].y) <= OBJS[CENTRE_IDX].radius);
+    if (!CENTRE_SHADOW_IN.length) CENTRE_SHADOW_IN = HIDE_SPOTS[CENTRE_IDX] || [];
     { const ob = OBJS[CENTRE_IDX]; const dirA = angleTo(ob.x, ob.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
       SUPPORT_PUSH = { x: Math.round(ob.x + Math.cos(dirA) * ob.radius * 0.7 - Math.sin(dirA) * FP * 4), y: Math.round(ob.y + Math.sin(dirA) * ob.radius * 0.7 + Math.cos(dirA) * FP * 4) }; }
-    CENTRE_OPENS = R.centreOpensAt ?? (R.hill && R.hill.centreOpensAt) ?? 0;
+    CENTRE_OPENS = (R.objectives && R.objectives.centreOpensAt) ?? R.centreOpensAt ?? (R.hill && R.hill.centreOpensAt) ?? 0;
     MEM = new Map(); ROLES = new Map(); USTATE = new Map(); LAST_HP = new Map(); MISSILE_HIT_TICK = -9999; SAW_MISSILE = false; SAW_DRONE = false;
   },
 
@@ -611,6 +804,73 @@ function tickInner(o) {
   OBJS.forEach((ob, i) => { const st2 = o.objectives[i]; if (st2 && st2.state === "held") { if (st2.owner === SIDE) ourRate += ob.weight; else if (st2.owner !== null) foeRate += ob.weight; } });
   const farmerDenies = denyCentre && lead - (foeRate - ourRate) * remaining < 0;
 
+  // ---- v5 vision picture ------------------------------------------------
+  const SENSORS = enemySensors(o);
+  const FCARRIERS = foeCarriers(o);
+  // enemy carriers assumed alive once seen (we cannot observe their deaths
+  // directly; a carrier unlocated for 800+ ticks still counts as a threat
+  // for centre-entry gating, but not for kite positioning)
+  const foeCarrierAlive = SAW_MISSILE;
+  const ourDronesAlive = o.units.filter(x => x.alive && x.kind === "drone").length;
+  const ourCarriersAlive = o.units.filter(x => x.alive && x.kind === "missile").length;
+  // per-unit exposure: consecutive ticks an enemy sensor holds LOS on us.
+  // A lock completes at 50; evasion triggers well before that.
+  for (const u of o.units) {
+    if (!u.alive) continue;
+    let stE = USTATE.get(u.id);
+    if (!stE) { stE = { blockedUntil: -1, patrolIdx: 0, fleeUntil: -1, evictUntil: -1, hideIdx: 0 }; USTATE.set(u.id, stE); }
+    const ex = exposedBy(u, SENSORS);
+    if (ex) { stE.expo = (stE.expo || 0) + 1; stE.expoBy = ex; stE.expoClear = 0; }
+    else { stE.expoClear = (stE.expoClear || 0) + 1; if (stE.expoClear >= 3) { stE.expo = 0; stE.expoBy = null; } }
+  }
+  // centre safety for carrier entry: no located enemy carrier can lock a
+  // centre sitter (within missile range 40 of centre), no enemy ground
+  // heavy sits in/near the radius, and the centre has opened
+  const foeCarrierNearCentre = FCARRIERS.some(c => dist(c.x, c.y, centre.x, centre.y) <= FP * 46);
+  const foeGroundNearCentre = groundContacts.some(c => dist(c.x, c.y, centre.x, centre.y) <= centre.radius + FP * 12);
+  // centre contest also requires eyes: with zero drones vs live enemy
+  // carriers, a carrier in the centre is spotted by enemy drones and
+  // killed from beyond its own sensor (hiii g1: died tick 1098 there)
+  const centreSafe = o.tick >= CENTRE_OPENS && !foeGroundNearCentre && (ourDronesAlive > 0 || !foeCarrierAlive);
+  // threat heavies incl. memory: contacts flicker behind terrain, and a
+  // carrier that only respects visible heavies drifts into shell range
+  // during the flicker (phalanx diagnosis). Bands: keep carriers outside
+  // direct-fire range of mbt (30), scout (18), apc (14).
+  const THREAT_HEAVIES = [];
+  {
+    const seen = new Set();
+    const bandOf = (k) => k === "mbt" ? 32 : k === "scout" ? 20 : k === "apc" ? 16 : 0;
+    for (const c of o.contacts) { const b = bandOf(c.kind); if (b) { THREAT_HEAVIES.push({ id: c.id, kind: c.kind, x: c.x, y: c.y, band: b, age: 0 }); seen.add(c.id); } }
+    for (const m of MEM.values()) {
+      if (seen.has(m.id)) continue;
+      const b = bandOf(m.kind); if (!b) continue;
+      const age = o.tick - m.tick;
+      if (age <= 170) THREAT_HEAVIES.push({ id: m.id, kind: m.kind, x: Math.round(m.x + m.vx * age), y: Math.round(m.y + m.vy * age), band: b + Math.min(6, age * 0.03), age });
+    }
+  }
+  // shared carrier focus: kill the eyes, then carriers, then the sitter
+  const carrierFocus = (() => {
+    const vis = o.contacts;
+    // id tie-breaks: full-HP ties must not flip with contact order (a flip
+    // resets every carrier lock; v5 lost the drone race this way)
+    const byHpId = (a, b) => (a.hpFrac - b.hpFrac) || (a.id - b.id);
+    const spottingDrone = vis.filter(c => c.kind === "drone" && o.units.some(x => x.alive && dist(x.x, x.y, c.x, c.y) <= FP * 36))
+      .sort(byHpId)[0];
+    if (spottingDrone && foeCarrierAlive) return spottingDrone;
+    const fc = vis.filter(c => c.kind === "missile").sort(byHpId)[0];
+    if (fc) return fc;
+    const sitter = vis.filter(c => c.kind !== "drone" && dist(c.x, c.y, centre.x, centre.y) <= centre.radius + FP * 2)
+      .sort(byHpId)[0];
+    if (sitter) return sitter;
+    const heavy = vis.filter(c => c.kind === "mbt" || c.kind === "artillery").sort(byHpId)[0];
+    if (heavy) return heavy;
+    const apc = vis.filter(c => c.kind === "apc").sort(byHpId)[0];
+    if (apc) return apc;
+    const drone = vis.filter(c => c.kind === "drone").sort(byHpId)[0];
+    if (drone) return drone;
+    return vis.slice().sort(byHpId)[0] || null;
+  })();
+
   const orders = [];
   for (const u of o.units) {
     if (!u.alive) continue;
@@ -624,15 +884,28 @@ function tickInner(o) {
 
     // target selection (anti-bait focus)
     let target = null;
-    const cands = o.contacts.filter(c => !(c.kind === "drone" && (gun.antiAir === false || u.kind === "missile")));
+    const cands = o.contacts.filter(c => !(c.kind === "drone" && gun.antiAir === false && u.kind !== "missile"));
     if (u.kind === "missile") {
-      const heavies = cands.filter(c => c.kind === "mbt" || c.kind === "missile" || c.kind === "artillery");
-      const closeScout = cands.filter(c => c.kind === "scout" && dist(c.x, c.y, u.x, u.y) <= FP * 22).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
-      const sticky = st.lockId ? heavies.find(c => c.id === st.lockId) : null;
-      if (closeScout) { target = closeScout; st.lockId = closeScout.id; }
+      // v5: carriers lock drones too (1 missile = kill = blind enemy);
+      // shared focus with sticky-lock preservation: never break a lock
+      // that is 25+ ticks built for a marginally better target
+      const lockNow = u.lockTicks || 0;
+      const sticky = st.lockId ? o.contacts.find(c => c.id === st.lockId) : null;
+      const closeScout = o.contacts.filter(c => c.kind === "scout" && dist(c.x, c.y, u.x, u.y) <= FP * 16).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
+      if (sticky && lockNow >= 1) target = sticky;
+      else if (closeScout && lockNow === 0) { target = closeScout; st.lockId = closeScout.id; }
+      else if (carrierFocus) { target = carrierFocus; st.lockId = carrierFocus.id; }
       else if (sticky) target = sticky;
-      else if (heavies.length) { target = heavies.sort((a, b) => a.hpFrac - b.hpFrac)[0]; st.lockId = target.id; }
-      else if (cands.length) target = cands.sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
+      else if (o.contacts.length) { target = o.contacts.slice().sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0]; st.lockId = target.id; }
+      // ammo discipline: with 1 missile left, only spend it on a kill
+      // (drone/scout, or a hull one hit from death); else keep locking
+      // for pressure but hold fire via st.holdFire
+      st.holdFire = false;
+      if (target && u.ammo === 1) {
+        const effHp = (target.hpFrac / FP) * ((R.units[target.kind] || {}).hp || 100);
+        const oneHitKill = target.kind === "drone" || target.kind === "scout" || effHp <= 62;
+        if (!oneHitKill) st.holdFire = true;
+      }
     }
     // scouts shoot the spotter drone on sight when it is in gun range
     const droneInRange = u.kind === "scout" ? cands.find(c => c.kind === "drone" && dist(u.x, u.y, c.x, c.y) <= (gun.maxRange || FP * 18) * 1.15) : null;
@@ -663,14 +936,14 @@ function tickInner(o) {
     const outnumbered = foeHeavyNear > ourMbtsNear && foeHeavyNear >= 2;
     // missile-lock evasion: relocate to a shadow spot before the lock completes
     let relocating = false;
-    if (missileThreat && u.kind !== "drone") {
+    if (missileThreat && u.kind !== "drone" && u.kind !== "missile") {
       if (o.tick < (st.relocateUntil || -1)) relocating = true;
       // pre-lock relocation: spotted by a drone for 28+ ticks while a carrier
       // lives and we cannot shoot it back — move before the 50-tick lock
       // completes (the 2-missile+2-drone ladder meta kills static hulls)
       const cm2 = o.contacts.find(c => c.kind === "missile") || carrierMem;
       const carrierShootable = cm2 && dist(u.x, u.y, cm2.x, cm2.y) <= FP * 26 && segClear(u.x, u.y, cm2.x, cm2.y, spec.eyeHeight || 5);
-      if (SAW_MISSILE && (st.spottedTicks || 0) >= 28 && !carrierShootable) {
+      if (SAW_MISSILE && (st.expo || 0) >= 25 && !carrierShootable) {
         st.relocateUntil = o.tick + 70; st.hideIdx = (st.hideIdx || 0) + 1; st.spottedTicks = 0; relocating = true;
       }
     }
@@ -681,8 +954,12 @@ function tickInner(o) {
     // only when critical (hp < 25% or nearly dry), clearing on full
     // resupply. Solo MBTs retreat only from a stronger foe.
     if (u.kind === "missile") {
-      if (!st.retreat && (u.ammo === 0 || (hpFrac < 0.3 && nearHeavyD < FP * 28))) st.retreat = true;
-      if (st.retreat && u.ammo >= (spec.ammo || 6)) st.retreat = false;
+      if (!st.retreat && (u.ammo === 0 || (hpFrac < 0.3 && nearHeavyD < FP * 28) || (hpFrac < 0.45 && foeCarrierAlive && (st.expo || 0) >= 15))) st.retreat = true;
+      // retreat ends at full ammo, or >=4 rounds while at spawn, or when
+      // the threat has backed off beyond kite range (a 12 HP carrier at
+      // 34 tiles still out-trades an MBT; v5's first cut oscillated at
+      // spawn forever because retreat only cleared at full ammo)
+      if (st.retreat && (u.ammo >= (spec.ammo || 6) || (u.ammo >= 4 && dist(u.x, u.y, SPAWN[0], SPAWN[1]) < FP * 4) || (u.ammo > 0 && nearHeavyD > FP * 38))) st.retreat = false;
     }
     if (u.kind === "mbt") {
       const partnerAlive = o.units.some(x => x.alive && x.kind === "mbt" && x.id !== u.id);
@@ -704,10 +981,27 @@ function tickInner(o) {
     // ---------- movement by role ----------
     if (dodge) goal = dodge;
     else if (st.retreat && (u.kind === "mbt" || u.kind === "missile")) {
-      // full retreat: reverse out facing the threat, then drive home and
-      // resupply; the partner holds the centre meanwhile
-      if (nearHeavy && nearHeavyD < FP * 28) reverseOut = true;
-      else goal = dist(u.x, u.y, SPAWN[0], SPAWN[1]) < FP * 1.5 ? null : goField(u, SPAWN_FIELD, [SPAWN[0], SPAWN[1]]);
+      // retreat: with ammo aboard, hide at a sensor-scored shadow stage
+      // spot near the centre (break the lock, stay close enough to
+      // re-enter); only an empty carrier treks to spawn to resupply.
+      // v10's spawn trek abandoned the partner for ~500 ticks.
+      if (u.kind === "missile" && u.ammo > 0) {
+        let bestS = null, bestScore = Infinity;
+        for (const s of STAGE_SPOTS) {
+          let seen = 0, minD = 99;
+          for (const sn of SENSORS) {
+            const d = dist(s.x, s.y, sn.x, sn.y) / FP;
+            if (d < minD) minD = d;
+            if (d <= sn.range / FP && segClear(sn.x, sn.y, s.x, s.y, sn.eye, 5)) seen++;
+          }
+          const sc = seen * 100 - Math.min(minD, 40) + dist(u.x, u.y, s.x, s.y) / FP * 0.3;
+          if (sc < bestScore) { bestScore = sc; bestS = s; }
+        }
+        if (bestS) goal = goToPoint(u, FIELDS[CENTRE_IDX], [bestS.x, bestS.y]);
+        if ((st.expo || 0) === 0 && bestS && dist(u.x, u.y, bestS.x, bestS.y) < FP * 3) st.retreat = false;
+      } else if (dist(u.x, u.y, SPAWN[0], SPAWN[1]) < FP * 2.5 && !(nearHeavy && nearHeavyD < FP * 14)) goal = null;
+      else if (nearHeavy && nearHeavyD < FP * 28) reverseOut = true;
+      else goal = goField(u, SPAWN_FIELD, [SPAWN[0], SPAWN[1]]);
     }
     else if (st.fallback && u.kind === "mbt") {
       // fallback: hold the firing line and keep shooting (range 30 covers
@@ -927,52 +1221,304 @@ function tickInner(o) {
         }
       }
     } else if (role === "carrier1" || role === "carrier2") {
-      // firing point: 32-36 tiles from the centre on our side — outside MBT
-      // gun range (30), inside lock range (40)
-      const dirA = angleTo(centre.x, centre.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
-      const firePt = { x: Math.round(centre.x + Math.cos(dirA) * (centre.radius + FP * 27) - Math.sin(dirA) * FP * (role === "carrier1" ? -5 : 5)), y: Math.round(centre.y + Math.sin(dirA) * (centre.radius + FP * 27) + Math.cos(dirA) * FP * (role === "carrier1" ? -5 : 5)) };
-      const foeHeavyNearCentre = foeHeavies.some(c => dist(c.x, c.y, centre.x, centre.y) <= FP * 34);
+      // v5 carrier doctrine: never a static target. Position is driven by
+      // the located enemy-carrier picture and our exposure clock, not by
+      // fixed centre-relative points (v4's static centre sit was pre-locked
+      // and killed before tick 522 in every top-bot scrimmage).
+      const lockNow = u.lockTicks || 0;
+      const lockNeed = gun.lockTicks || 50;
+      const expo = st.expo || 0;
       const partnerCarrier = o.units.find(x => x.alive && x.kind === "missile" && x.id !== u.id);
       const partnerRetreating = partnerCarrier && (USTATE.get(partnerCarrier.id) || {}).retreat;
-      if (nearHeavy && nearHeavyD < FP * 30) {
-        // kite: reverse away facing the heavy, keep the lock building
-        reverseOut = true;
-        if (nearHeavyD < FP * 22) { const away = angleTo(nearHeavy.x, nearHeavy.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 8), Math.round(u.y + Math.sin(away) * FP * 8)]; reverseOut = false; }
-      } else if (role === "carrier1" || partnerRetreating || !partnerCarrier) {
-        if (foeHeavyNearCentre) {
-          goal = goToPoint(u, FIELDS[CENTRE_IDX], [firePt.x, firePt.y]);
-        } else {
-          const hide = HIDE_SPOTS[CENTRE_IDX][0];
-          goal = goToPoint(u, FIELDS[CENTRE_IDX], [hide.x, hide.y]);
+      const partnerInCentre = partnerCarrier && dist(partnerCarrier.x, partnerCarrier.y, centre.x, centre.y) <= centre.radius;
+      const inCentre = dist(u.x, u.y, centre.x, centre.y) <= centre.radius;
+      let threat = null, threatD = Infinity;
+      for (const c of FCARRIERS) { const d = dist(u.x, u.y, c.x, c.y); if (d < threatD) { threatD = d; threat = c; } }
+      if (!threat && nearHeavy) { threat = nearHeavy; threatD = nearHeavyD; }
+      const tgtD = target ? dist(u.x, u.y, target.x, target.y) : Infinity;
+      const aboutToFire = target && lockNow >= lockNeed - 6 && tgtD <= (gun.maxRange || FP * 40) && tgtD >= (gun.minRange || 0) + FP * 2 && u.reload === 0;
+      // nearest direct-fire threat incl. memory, with its keep-out band
+      let bandThreat = null, bandThreatD = Infinity;
+      for (const t of THREAT_HEAVIES) { const d = dist(u.x, u.y, t.x, t.y); if (d < bandThreatD) { bandThreatD = d; bandThreat = t; } }
+      const inBand = bandThreat && bandThreatD < FP * bandThreat.band;
+      const kitePt = (off) => {
+        if (!threat) return null;
+        const dirA = angleTo(threat.x, threat.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+        const kx = Math.round(threat.x + Math.cos(dirA) * FP * 34 - Math.sin(dirA) * FP * off);
+        const ky = Math.round(threat.y + Math.sin(dirA) * FP * 34 + Math.cos(dirA) * FP * off);
+        const t = tileOf(kx, ky);
+        return (t[0] >= 0 && t[1] >= 0 && t[0] < W && t[1] < H && PASS[t[1] * W + t[0]]) ? [kx, ky] : null;
+      };
+      if (target && tgtD < FP * 10) {
+        // inside missile min-range band: back out to firing distance
+        // (phalanx diagnosis: carrier closed to 5 tiles, lock built to 84,
+        // could not fire below minRange 6, died point-blank)
+        const away = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
+        goal = [Math.round(u.x + Math.cos(away) * FP * 9), Math.round(u.y + Math.sin(away) * FP * 9)];
+      } else if (inBand && !aboutToFire) {
+        // inside a direct-fire keep-out band (memory-inclusive): drive to
+        // band+3 from the threat, toward our spawn. Holding position for a
+        // flickering lock inside MBT range is how carriers died at 10-20
+        // tiles in the phalanx trace.
+        const dirA = angleTo(bandThreat.x, bandThreat.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+        const kx = Math.round(bandThreat.x + Math.cos(dirA) * FP * (bandThreat.band + 3));
+        const ky = Math.round(bandThreat.y + Math.sin(dirA) * FP * (bandThreat.band + 3));
+        const t = tileOf(kx, ky);
+        if (t[0] >= 0 && t[1] >= 0 && t[0] < W && t[1] < H && PASS[t[1] * W + t[0]]) goal = goToPoint(u, FIELDS[CENTRE_IDX], [kx, ky]);
+        else { const away = angleTo(bandThreat.x, bandThreat.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 9), Math.round(u.y + Math.sin(away) * FP * 9)]; }
+        if (bandThreatD < FP * 16) reverseOut = false;
+      } else if (foeCarrierAlive && (expo >= 22 || o.tick < (st.relocateUntil || -1)) && !aboutToFire) {
+        // lock evasion: break enemy LOS before their 50-tick lock completes
+        const pool = inCentre ? CENTRE_SHADOW_IN : STAGE_SPOTS.concat(CENTRE_SHADOW_IN);
+        let best = null, bestScore = Infinity;
+        for (const s of pool) {
+          const seen = SENSORS.some(sn => dist(s.x, s.y, sn.x, sn.y) <= sn.range && segClear(sn.x, sn.y, s.x, s.y, sn.eye, 2));
+          const sc = dist(u.x, u.y, s.x, s.y) / FP + (seen ? 1000 : 0);
+          if (sc < bestScore) { bestScore = sc; best = s; }
         }
+        if (best && bestScore < 1000) goal = goToPoint(u, FIELDS[CENTRE_IDX], [best.x, best.y]);
+        else if (threat) { const away = angleTo(threat.x, threat.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 10), Math.round(u.y + Math.sin(away) * FP * 10)]; }
+      } else if (target && lockNow >= (target.kind === "drone" ? 1 : lockNeed - 15) && tgtD > (gun.maxRange || FP * 40)) {
+        // lock building but out of range: close to a 36-tile firing point
+        // (drone targets: start closing at lock 20 so the carrier is in
+        // range when the 50-tick lock completes — the drone race is won
+        // by whoever fires first)
+        // point on our side of the target — never drive at the target
+        // itself (that parks the carrier inside MBT gun range/min-range)
+        const dirA = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
+        const ax = Math.round(target.x + Math.cos(dirA) * FP * 36), ay = Math.round(target.y + Math.sin(dirA) * FP * 36);
+        goal = goToPoint(u, FIELDS[CENTRE_IDX], [ax, ay]);
+      } else if (target && lockNow >= 35 && tgtD <= (gun.maxRange || FP * 40)) {
+        goal = null; // hold the firing position; the shot is seconds away
+      } else if (ourDronesAlive === 0) {
+        // self-spot mode: own sensor is 18, so hunt inside that band
+        if (target) {
+          if (tgtD > FP * 17) goal = goToPoint(u, FIELDS[CENTRE_IDX], [target.x, target.y]);
+          else if (tgtD < FP * 8) { const away = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 6), Math.round(u.y + Math.sin(away) * FP * 6)]; }
+          else goal = null;
+        } else if (FCARRIERS[0] && dist(u.x, u.y, FCARRIERS[0].x, FCARRIERS[0].y) <= FP * 60) {
+          // hunt only a nearby located carrier; trekking across the map
+          // blind toward a stale memory position walks into enemy drones
+          goal = goToPoint(u, FIELDS[CENTRE_IDX], [FCARRIERS[0].x, FCARRIERS[0].y]);
+        } else if (centreSafe) {
+          const s = CENTRE_SHADOW_IN[0];
+          goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null;
+        } else {
+          const s = STAGE_SPOTS[0];
+          goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null;
+        }
+      } else if (role === "carrier1" || partnerRetreating || !partnerCarrier) {
+        // lone carrier vs two carriers + drones: pull to shadow stage
+        // instead of holding the centre alone (v10 carrier#1 died alone)
+        const loneExposed = partnerRetreating && foeCarrierAlive && ourDronesAlive <= 1;
+        if (centreSafe && !loneExposed) {
+          // contest from shadow spots, micro-moving so no lock completes.
+          // Spot choice is scored against ACTUAL enemy sensors (contacts +
+          // memory): a spot invisible to every current sensor resets any
+          // lock building on us; precomputed ring-shadow scores missed
+          // drones approaching from unlisted angles (musetank southeast).
+          if (!st.cSpot || o.tick >= (st.cSpotUntil || 0) || expo >= 8) {
+            let bestS = null, bestScore = Infinity;
+            for (const s of CENTRE_SHADOW_IN) {
+              let seen = 0, minD = 99;
+              for (const sn of SENSORS) {
+                const d = dist(s.x, s.y, sn.x, sn.y) / FP;
+                if (d < minD) minD = d;
+                if (d <= sn.range / FP && segClear(sn.x, sn.y, s.x, s.y, sn.eye, 5)) seen++;
+              }
+              const sc = seen * 100 - Math.min(minD, 40);
+              if (sc < bestScore) { bestScore = sc; bestS = s; }
+            }
+            st.cSpot = bestS || { x: centre.x, y: centre.y };
+            st.cSpotUntil = o.tick + 16;
+          }
+          goal = goToPoint(u, FIELDS[CENTRE_IDX], [st.cSpot.x, st.cSpot.y]);
+        } else if (carrierFocus && carrierFocus.kind === "drone" && foeCarrierAlive) {
+          // pre-centre drone race: take the anti-spotter firing point so
+          // the first lock of the game can fire (decided ~tick 200-350)
+          const dirA = angleTo(carrierFocus.x, carrierFocus.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+          const fx = Math.round(carrierFocus.x + Math.cos(dirA) * FP * 36), fy = Math.round(carrierFocus.y + Math.sin(dirA) * FP * 36);
+          goal = goToPoint(u, FIELDS[CENTRE_IDX], [fx, fy]);
+        } else if (o.contacts.length === 0) {
+          // opening advance: be at centre-18 before first contact so the
+          // first drone lock can fire (v7 carriers were 49-51 tiles from
+          // the enemy spotter when their lock completed)
+          const axv = centre.x - SPAWN[0], ayv = centre.y - SPAWN[1];
+          const alen = Math.hypot(axv, ayv) || 1;
+          const gx = Math.round(centre.x - (axv / alen) * FP * 12 - (ayv / alen) * FP * 6);
+          const gy = Math.round(centre.y - (ayv / alen) * FP * 12 + (axv / alen) * FP * 6);
+          goal = goToPoint(u, FIELDS[CENTRE_IDX], [gx, gy]);
+        } else {
+          const kp = kitePt(-6);
+          if (kp) goal = goToPoint(u, FIELDS[CENTRE_IDX], kp);
+          else { const s = STAGE_SPOTS[0]; goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null; }
+        }
+      } else if (carrierFocus && carrierFocus.kind === "drone" && foeCarrierAlive) {
+        // anti-spotter firing point: stay 36 from the enemy drone that is
+        // spotting us, so our lock can actually fire when it completes
+        // (v6 carriers staged >40 away and watched locks reset unused)
+        const dirA = angleTo(carrierFocus.x, carrierFocus.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+        const fx = Math.round(carrierFocus.x + Math.cos(dirA) * FP * 36), fy = Math.round(carrierFocus.y + Math.sin(dirA) * FP * 36);
+        goal = goToPoint(u, FIELDS[CENTRE_IDX], [fx, fy]);
       } else {
-        const ob = OBJS[OWN_FLANK];
-        const foeNearFlank = foeHeavies.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 30);
-        if (foeNearFlank) goal = goToPoint(u, FIELDS[CENTRE_IDX], [firePt.x, firePt.y]);
-        else goal = dist(u.x, u.y, ob.x, ob.y) > ob.radius * 0.5 ? goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]) : null;
+        const centreHeld = partnerInCentre && cState.owner === SIDE;
+        if ((centreHeld || (partnerInCentre && o.tick > 1200)) && !foeCarrierNearCentre) {
+          const ob = OBJS[OWN_FLANK];
+          const foeNearFlank = foeHeavies.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 30) || FCARRIERS.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 40);
+          if (foeNearFlank) { const s = STAGE_SPOTS[1] || STAGE_SPOTS[0]; goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null; }
+          else goal = dist(u.x, u.y, ob.x, ob.y) > ob.radius * 0.5 ? goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]) : null;
+        } else if (centreSafe) {
+          const s = CENTRE_SHADOW_IN[1] || CENTRE_SHADOW_IN[0];
+          goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null;
+        } else if (o.contacts.length === 0) {
+          const axv = centre.x - SPAWN[0], ayv = centre.y - SPAWN[1];
+          const alen = Math.hypot(axv, ayv) || 1;
+          const gx = Math.round(centre.x - (axv / alen) * FP * 12 + (ayv / alen) * FP * 7);
+          const gy = Math.round(centre.y - (ayv / alen) * FP * 12 - (axv / alen) * FP * 7);
+          goal = goToPoint(u, FIELDS[CENTRE_IDX], [gx, gy]);
+        } else {
+          const kp = kitePt(7);
+          if (kp) goal = goToPoint(u, FIELDS[CENTRE_IDX], kp);
+          else { const s = STAGE_SPOTS[1] || STAGE_SPOTS[0]; goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null; }
+        }
       }
       if (u.ammo === 0) st.retreat = true;
     } else if (role === "overwatch" || role === "shadow") {
-      // drones: permanent vision. Overwatch orbits the centre; shadow keeps
-      // the foe heavies spotted for the carriers (carrier-shield spotting)
-      const foeScoutNear = o.contacts.filter(c => c.kind === "scout" || c.kind === "apc").sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
-      if (foeScoutNear && dist(foeScoutNear.x, foeScoutNear.y, u.x, u.y) < FP * 20) {
-        const carrier = o.units.filter(x => x.alive && x.kind === "missile").sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
-        goal = carrier ? [carrier.x, carrier.y] : [SPAWN[0], SPAWN[1]];
-      } else if (role === "shadow") {
-        const carrier = o.units.filter(x => x.alive && x.kind === "missile").sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
-        let foeMem = null;
-        for (const m of MEM.values()) if ((m.kind === "mbt" || m.kind === "missile" || m.kind === "artillery") && o.tick - m.tick <= 300) foeMem = m;
-        if (carrier && foeMem) {
-          const dirA = angleTo(carrier.x, carrier.y, foeMem.x, foeMem.y) / FULL * 2 * Math.PI;
-          goal = [Math.round(carrier.x + Math.cos(dirA) * FP * 20), Math.round(carrier.y + Math.sin(dirA) * FP * 20)];
-        } else {
-          const stn = DRONE_STATIONS[1];
-          goal = stn && dist(u.x, u.y, stn.x, stn.y) > FP * 2 ? [stn.x, stn.y] : null;
+      // v5 drones are hunters, not station-keepers. A static drone is a
+      // dead drone: one missile hit kills it, and top bots' drones roam
+      // 230-1060 tiles/game while ours moved 18-58 and died by tick ~350.
+      // Doctrine: keep moving, shadow located enemy carriers at sensor
+      // edge, sweep when blind, and dash behind terrain before an enemy
+      // 50-tick lock completes (exposure clock, trigger at 22).
+      const expo = st.expo || 0;
+      const gunThreat = o.contacts.filter(c => (c.kind === "scout" && dist(c.x, c.y, u.x, u.y) < FP * 21) || (c.kind === "apc" && dist(c.x, c.y, u.x, u.y) < FP * 17))
+        .sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
+      // evade point: 18-tile ring scored by LOS break + threat distance,
+      // biased toward our spawn side (retreating toward friendly carriers
+      // keeps the spotter inside our lock range while we break its LOS)
+      const evadeGoal = () => {
+        let best = null, bestScore = -Infinity;
+        const homeA = angleTo(u.x, u.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * 2 * Math.PI + (st.hideIdx || 0) * 0.7;
+          const px = Math.round(u.x + Math.cos(a) * FP * 18), py = Math.round(u.y + Math.sin(a) * FP * 18);
+          const t = tileOf(px, py);
+          if (t[0] < 1 || t[1] < 1 || t[0] >= W - 1 || t[1] >= H - 1) continue;
+          const seen = SENSORS.some(sn => dist(px, py, sn.x, sn.y) <= sn.range && segClear(sn.x, sn.y, px, py, sn.eye, 20));
+          let minGun = 40;
+          for (const c of o.contacts) if (c.kind === "scout" || c.kind === "apc") minGun = Math.min(minGun, dist(px, py, c.x, c.y) / FP);
+          // while our carriers' lock builds on the focus, prefer evade
+          // points that keep LOS to the focus: breaking our own lock to
+          // save the drone loses the race (the spotter must die first)
+          const focusLock = carrierFocus && o.units.some(x => x.alive && x.kind === "missile" && x.lockTarget === carrierFocus.id && (x.lockTicks || 0) >= 1);
+          const keepsFocus = focusLock && dist(px, py, carrierFocus.x, carrierFocus.y) <= FP * 35 && segClear(px, py, carrierFocus.x, carrierFocus.y, 40, targetHOf(carrierFocus.kind || "drone"));
+          const sc = (seen ? -100 : 0) + Math.min(minGun, 24) + Math.cos(a - homeA) * 6 + (keepsFocus ? 60 : 0) - dist(u.x, u.y, px, py) / FP * 0.2;
+          if (sc > bestScore) { bestScore = sc; best = [px, py]; }
         }
+        return best;
+      };
+      // finish the lock: if our carriers are 10+ ticks into a lock on the
+      // focus and this drone sees it, hold position instead of evading —
+      // the drone may die, but the spotter dies first and the lock race
+      // is the game (v10 trace: evasion at lk2 reset our lock)
+      const focusLockTicks = carrierFocus ? Math.max(0, ...o.units.filter(x => x.alive && x.kind === "missile" && x.lockTarget === carrierFocus.id).map(x => x.lockTicks || 0)) : 0;
+      const seesFocus = carrierFocus && dist(u.x, u.y, carrierFocus.x, carrierFocus.y) <= FP * 35 && segClear(u.x, u.y, carrierFocus.x, carrierFocus.y, 40, targetHOf(carrierFocus.kind || "drone"));
+      if (focusLockTicks >= 10 && seesFocus && !gunThreat) {
+        goal = null;
+      } else if (gunThreat || (foeCarrierAlive && expo >= 8)) {
+        st.hideIdx = (st.hideIdx || 0) + 1;
+        goal = evadeGoal() || [SPAWN[0], SPAWN[1]];
+        st.evadeUntil = o.tick + 30;
+      } else if (o.tick < (st.evadeUntil || -1) && expo > 0) {
+        goal = evadeGoal() || goal;
       } else {
-        const stn = DRONE_STATIONS[0];
-        goal = stn && dist(u.x, u.y, stn.x, stn.y) > FP * 2 ? [stn.x, stn.y] : null;
+        // shadow target: the carriers' shared focus first (lock continuity
+        // needs THAT target visible), else nearest located foe carrier/heavy
+        let shadowT = null;
+        if (carrierFocus) shadowT = { id: carrierFocus.id, kind: carrierFocus.kind, x: carrierFocus.x, y: carrierFocus.y };
+        if (!shadowT) for (const c of FCARRIERS) if (!shadowT || dist(c.x, c.y, u.x, u.y) < dist(shadowT.x, shadowT.y, u.x, u.y)) shadowT = c;
+        if (!shadowT) {
+          for (const m of MEM.values()) {
+            if ((m.kind === "mbt" || m.kind === "artillery") && o.tick - m.tick <= 200) {
+              const age = o.tick - m.tick;
+              const cand = { id: m.id, kind: m.kind, x: Math.round(m.x + m.vx * age), y: Math.round(m.y + m.vy * age) };
+              if (!shadowT || dist(cand.x, cand.y, u.x, u.y) < dist(shadowT.x, shadowT.y, u.x, u.y)) shadowT = cand;
+            }
+          }
+        }
+        const hunter = role === "overwatch" || ourDronesAlive === 1;
+        // while a friendly lock is building on the shadow target and we
+        // currently see it, hold position: orbiting across a terrain
+        // shadow resets the 50-tick lock (phalanx trace: locks peaked at
+        // 19-38 and reset for 1000+ ticks)
+        const lockBuilding = shadowT && o.units.some(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id && (x.lockTicks || 0) >= 1);
+        const maxLockOnFocus = shadowT ? Math.max(0, ...o.units.filter(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id).map(x => x.lockTicks || 0)) : 0;
+        if (shadowT && maxLockOnFocus >= 25 && dist(u.x, u.y, shadowT.x, shadowT.y) > FP * 24) {
+          // lock is half-built: close to 20 tiles for a solid LOS margin
+          // (holding the focus at the 34-36 sensor edge flickered our
+          // locks out at 42 ticks vs musetank)
+          const dirA = angleTo(shadowT.x, shadowT.y, u.x, u.y) / FULL * 2 * Math.PI;
+          goal = [Math.round(shadowT.x + Math.cos(dirA) * FP * 20), Math.round(shadowT.y + Math.sin(dirA) * FP * 20)];
+        } else if (shadowT && lockBuilding && segClear(u.x, u.y, shadowT.x, shadowT.y, 40, targetHOf(shadowT.kind || "mbt")) && dist(u.x, u.y, shadowT.x, shadowT.y) <= FP * 35) {
+          goal = null;
+        } else if (shadowT && (hunter || lockBuilding || o.tick < 700 || dist(shadowT.x, shadowT.y, u.x, u.y) < FP * 40)) {
+          // both drones keep the focus visible while a lock builds: one
+          // drone's evasion flicker must not reset the carriers' lock
+          // orbit the shadow target at 27-33 tiles; the orbit angle drifts
+          // so the drone never sits on one sightline. LOS to the target is
+          // maintained above all: a lock needs 50 CONTINUOUS visible ticks,
+          // and an orbit that slides behind terrain resets it (phalanx
+          // diagnosis: locks peaked at 19-22 and reset all game).
+          st.orbitA = ((st.orbitA ?? (angleTo(shadowT.x, shadowT.y, u.x, u.y) / FULL * 2 * Math.PI)) + 0.012);
+          const carrierCover = o.units.some(x => x.alive && x.kind === "missile" && dist(x.x, x.y, shadowT.x, shadowT.y) <= FP * 42);
+          const rr = FP * ((carrierCover ? 22 : 32) + Math.sin(o.tick / 90 + u.id) * 2);
+          let gx = Math.round(shadowT.x + Math.cos(st.orbitA) * rr);
+          let gy = Math.round(shadowT.y + Math.sin(st.orbitA) * rr);
+          const th = targetHOf(shadowT.kind || "mbt");
+          if (!segClear(gx, gy, shadowT.x, shadowT.y, 40, th)) {
+            // find the nearest orbit point (angle x radius grid) with LOS
+            let bestP = null, bestD = Infinity;
+            for (let k = 0; k < 12; k++) for (const rad of [26, 30, 34]) {
+              const a = st.orbitA + (k / 12) * 2 * Math.PI;
+              const px = Math.round(shadowT.x + Math.cos(a) * FP * rad), py = Math.round(shadowT.y + Math.sin(a) * FP * rad);
+              if (!segClear(px, py, shadowT.x, shadowT.y, 40, th)) continue;
+              const d = dist(u.x, u.y, px, py);
+              if (d < bestD) { bestD = d; bestP = [px, py]; }
+            }
+            if (bestP) { gx = bestP[0]; gy = bestP[1]; }
+          }
+          // keep off friendly hulls: MBT splash kills drones parked on them
+          let ax = gx, ay = gy;
+          for (const f of o.units) {
+            if (!f.alive || f.kind === "drone") continue;
+            const fd = dist(ax, ay, f.x, f.y);
+            if (fd < FP * 3.5 && fd > 0) { ax += Math.round(((ax - f.x) / fd) * FP * 3); ay += Math.round(((ay - f.y) / fd) * FP * 3); }
+          }
+          goal = [ax, ay];
+        } else {
+          // sweep: cycle search waypoints; reached -> next (never parked)
+          if (st.wpIdx === undefined) st.wpIdx = role === "shadow" ? 5 : 0;
+          let wp = SEARCH_WPS[st.wpIdx % SEARCH_WPS.length];
+          if (wp && dist(u.x, u.y, wp.x, wp.y) <= FP * 3.5) { st.wpIdx = (st.wpIdx + 1) % SEARCH_WPS.length; wp = SEARCH_WPS[st.wpIdx]; }
+          goal = wp ? [wp.x, wp.y] : [centre.x, centre.y];
+        }
+      }
+      // depth clamp: never send a drone deeper than centre+10 toward the
+      // enemy unless a friendly carrier is within 45 tiles of the goal to
+      // punish the spotter (v5 drones swept to x~73-94 before our
+      // carriers were in firing position and died at ticks 160-388)
+      if (goal && foeCarrierAlive) {
+        const axv = centre.x - SPAWN[0], ayv = centre.y - SPAWN[1];
+        const alen = Math.hypot(axv, ayv) || 1;
+        const ux = axv / alen, uy = ayv / alen;
+        const proj = (goal[0] - centre.x) * ux + (goal[1] - centre.y) * uy;
+        if (proj > FP * 10) {
+          const covered = o.units.some(x => x.alive && x.kind === "missile" && dist(x.x, x.y, goal[0], goal[1]) <= FP * 45);
+          if (!covered) {
+            const back = proj - FP * 10;
+            goal = [Math.round(goal[0] - ux * back), Math.round(goal[1] - uy * back)];
+          }
+        }
       }
     } else {
       // other kinds (fallback): hold centre
@@ -1061,7 +1607,7 @@ function tickInner(o) {
       order.target = target.id;
       order.aimAt = [target.x, target.y];
       const d = dist(u.x, u.y, target.x, target.y);
-      if ((u.lockTicks || 0) >= (gun.lockTicks || 50) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0) { order.fire = true; firing = true; }
+      if ((u.lockTicks || 0) >= (gun.lockTicks || 50) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0 && !st.holdFire) { order.fire = true; firing = true; }
     } else if (target && gun.mode === "direct") {
       const d = dist(u.x, u.y, target.x, target.y);
       const flight = gun.shellSpeed > 0 ? d / gun.shellSpeed : 0;
@@ -1086,7 +1632,7 @@ function tickInner(o) {
         order.target = target.id;
         order.aimAt = [target.x, target.y];
         const d = dist(u.x, u.y, target.x, target.y);
-        if ((u.lockTicks || 0) >= (gun.lockTicks || 40) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0) { order.fire = true; firing = true; }
+        if ((u.lockTicks || 0) >= (gun.lockTicks || 40) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0 && !st.holdFire) { order.fire = true; firing = true; }
       }
     } else if (gun.mode === "indirect") {
       const at = target;

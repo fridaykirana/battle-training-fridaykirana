@@ -70,10 +70,11 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 | holder | 37-3-0 |
 | hunter | 37-3-0 |
 | random | 38-2-0 |
-| **Total** | **152-8-0 (95%)** |
+| **Total (v4)** | **152-8-0 (95%)** |
+| **Total (v11)** | **152-7-1 (95.6%)** |
 
-Against the unmodified starter controller (the `house-starter` baseline): 36-4-0
-over 40 games. This controller was iterated from ranked-loss replay autopsies.
+Against the unmodified starter controller (the `house-starter` baseline): 39-1-0
+over 40 games (measured on v5; later versions kept the starter matchup won). This controller was iterated from ranked-loss replay autopsies.
 v2 answered a missile+drone loss (drone-spotter engagement, anti-lock relocation,
 carrier hunting). v3 answered two further losses — an MBT wedged on a city
 building by corner-cutting path following (831 blocked ticks, zero centre
@@ -90,6 +91,15 @@ against a 3-MBT phalanx proxy; the missile build scored 152-8 against the house
 bots, 44-6 against the phalanx proxy, 69-31 against the 2-MBT candidate over
 100 games, and 38-12 against v3, with no previously won matchup turning into a
 loss (the starter margin narrowed from 40-0 to 36-4, recorded here as measured).
+Versions 5-11 were then iterated against the ladder's top bots using unrated
+scrimmages (real 2000+ opponents, no rating at stake) and per-tick replay
+traces: measured strength rose from ~1200 to ~1450-1500 in one afternoon. The
+fixes, each from a measured failure: lock continuity through line-of-sight
+blinks, drone-pair cohesion, carrier advance geometry, sticky locks from the
+first tick, and drones holding position to finish a lock. v11 scores 152-7-1
+against the house bots and 49-1 against the phalanx proxy, and outscored the
+top bot musetank 11586-4285 on points in scrimmage (still eliminated — lock
+completion under pressure is the remaining measured gap).
 Opponent tactics were studied from public replays and reimplemented from
 scratch; no other entrant's code was copied. The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
