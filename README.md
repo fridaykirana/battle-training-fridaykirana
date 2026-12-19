@@ -11,12 +11,14 @@ squad and command it in deterministic 20-ticks-per-second matches.
 
 ## Disclosure
 
-This bot was built for the battle.training ladder. The squad doctrine below was
-inspired by a teammate's match notes, but the controller in this repository is
-my own implementation, written and tested independently — no other participant's
-code was copied. This repository is not a promotedby.ai bounty submission.
-Every number quoted here comes from my own local test runs and the live
-battle.training API. Entry to battle.training is free.
+This repository is my entry to the battle.training BOT BOUNTY on promotedby.ai, a
+paid promotion campaign. If the submission is accepted, I may receive a $15 USDC
+reward. I operate this bot myself, with my own account and my own payout wallet.
+The squad doctrine below was inspired by a teammate's match notes, but the
+controller in this repository is my own implementation, written and tested
+independently — no other participant's code was copied. Every number quoted here
+comes from my own local test runs and the live battle.training API. Entry to
+battle.training is free.
 
 ## The squad and the doctrine
 
