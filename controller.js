@@ -1,4 +1,4 @@
-// fridaykirana — battle.training Armor controller v12 (Season 3 aware, Season 2 safe)
+// fridaykirana — battle.training Armor controller v13 (Season 3 aware, Season 2 safe)
 // v12 = v11 + set-20 autopsy fixes (m_374442356898 vs c41sr, mirror
 // 2 missile + 2 drone, lost 0-2): (1) volley discipline — both carriers
 // fired the same tick at a 30hp drone in both games (140 dmg each, second
@@ -1490,9 +1490,9 @@ function tickInner(o) {
       // (200-tick reload) and died at t252. If no carrier is ready (or
       // ready within the remaining lock time), evade instead.
       const fireImminent = carrierFocus && o.units.some(x => x.alive && x.kind === "missile" && x.ammo > 0 && (x.reload === 0 || x.reload <= Math.max(0, 50 - focusLockTicks) + 5));
-      if (focusLockTicks >= 10 && seesFocus && !gunThreat && fireImminent && dist(u.x, u.y, carrierFocus.x, carrierFocus.y) <= FP * 26) {
+      if (focusLockTicks >= 10 && seesFocus && !gunThreat && dist(u.x, u.y, carrierFocus.x, carrierFocus.y) <= FP * 26) {
         goal = null;
-      } else if (focusLockTicks >= 10 && seesFocus && !gunThreat && fireImminent) {
+      } else if (focusLockTicks >= 10 && seesFocus && !gunThreat) {
         // lock building but we hold it at the sensor edge: close to 20
         // tiles so LOS survives the target's movement (set 20 game 2:
         // lock completed t210 and t294, broke both times at 33-36 tiles)
@@ -1526,7 +1526,7 @@ function tickInner(o) {
         // 19-38 and reset for 1000+ ticks)
         const lockBuilding = shadowT && o.units.some(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id && (x.lockTicks || 0) >= 1);
         const maxLockOnFocus = shadowT ? Math.max(0, ...o.units.filter(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id).map(x => x.lockTicks || 0)) : 0;
-        if (shadowT && maxLockOnFocus >= 1 && dist(u.x, u.y, shadowT.x, shadowT.y) > FP * 24) {
+        if (shadowT && maxLockOnFocus >= 25 && dist(u.x, u.y, shadowT.x, shadowT.y) > FP * 24) {
           // any lock building: close to 20 tiles for a solid LOS margin
           // (v12: was >=25; set 20 game 2 locks completed t210/t294 and
           // broke at the 33-36 sensor edge while carriers reloaded —
@@ -1534,7 +1534,7 @@ function tickInner(o) {
           // from the first lock tick)
           const dirA = angleTo(shadowT.x, shadowT.y, u.x, u.y) / FULL * 2 * Math.PI;
           goal = [Math.round(shadowT.x + Math.cos(dirA) * FP * 20), Math.round(shadowT.y + Math.sin(dirA) * FP * 20)];
-        } else if (shadowT && lockBuilding && segClear(u.x, u.y, shadowT.x, shadowT.y, 40, targetHOf(shadowT.kind || "mbt")) && dist(u.x, u.y, shadowT.x, shadowT.y) <= FP * 26) {
+        } else if (shadowT && lockBuilding && segClear(u.x, u.y, shadowT.x, shadowT.y, 40, targetHOf(shadowT.kind || "mbt")) && dist(u.x, u.y, shadowT.x, shadowT.y) <= FP * 35) {
           goal = null;
         } else if (shadowT && (hunter || lockBuilding || o.tick < 700 || dist(shadowT.x, shadowT.y, u.x, u.y) < FP * 40)) {
           // both drones keep the focus visible while a lock builds: one

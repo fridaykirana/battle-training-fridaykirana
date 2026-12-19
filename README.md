@@ -73,6 +73,7 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 | **Total (v4)** | **152-8-0 (95%)** |
 | **Total (v11)** | **152-7-1 (95.6%)** |
 | **Total (v12)** | **128-32-0 (80%, fresh-controller harness)** |
+| **Total (v13)** | **153-7-0 (house, fresh-controller harness)** |
 
 Against the unmodified starter controller (the `house-starter` baseline): 39-1-0
 over 40 games (measured on v5; later versions kept the starter matchup won). This controller was iterated from ranked-loss replay autopsies.
@@ -110,6 +111,13 @@ with instant relocation for blind carriers, and blind fight-back. On the
 set-20 replay seeds the wasted shots disappeared (6 shots, 6 hits; v11: 8
 shots, 6 hits); head-to-head vs v11 is even (47-48-5), stated as measured.
 Local totals use a corrected fresh-controller-per-match harness.
+v13 (active) reverted two v12 changes that regressed ranked play: spotters
+closing to 20 tiles from the first lock tick (drones died before locks
+completed) and a fire-imminence gate that starved carriers of shots (one
+ranked set with zero shots fired). The healthy v12 fixes stay: volley
+discipline, distinct shadow spots, blind fight-back. On the regressed set's
+replay seeds v13 fires 10 shots where v12 fired none; vs v12 head-to-head
+55-39, house 153-7.
 Opponent tactics were studied from public replays and reimplemented from
 scratch; no other entrant's code was copied. The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
