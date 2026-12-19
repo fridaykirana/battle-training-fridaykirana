@@ -72,6 +72,7 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 | random | 38-2-0 |
 | **Total (v4)** | **152-8-0 (95%)** |
 | **Total (v11)** | **152-7-1 (95.6%)** |
+| **Total (v12)** | **128-32-0 (80%, fresh-controller harness)** |
 
 Against the unmodified starter controller (the `house-starter` baseline): 39-1-0
 over 40 games (measured on v5; later versions kept the starter matchup won). This controller was iterated from ranked-loss replay autopsies.
@@ -100,6 +101,15 @@ first tick, and drones holding position to finish a lock. v11 scores 152-7-1
 against the house bots and 49-1 against the phalanx proxy, and outscored the
 top bot musetank 11586-4285 on points in scrimmage (still eliminated — lock
 completion under pressure is the remaining measured gap).
+v12 (active) came from a mirror-match autopsy: both carriers fired the same
+tick at one 30-hp drone — one missile killed, the second hit dirt, and both
+carriers reloaded together while the next lock completed with nobody able to
+shoot. v12 adds volley discipline (one designated shooter per one-hit target),
+spotters closing to 20 tiles from the first lock tick, distinct shadow spots
+with instant relocation for blind carriers, and blind fight-back. On the
+set-20 replay seeds the wasted shots disappeared (6 shots, 6 hits; v11: 8
+shots, 6 hits); head-to-head vs v11 is even (47-48-5), stated as measured.
+Local totals use a corrected fresh-controller-per-match harness.
 Opponent tactics were studied from public replays and reimplemented from
 scratch; no other entrant's code was copied. The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
