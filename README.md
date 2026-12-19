@@ -66,24 +66,32 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 
 | Opponent | W-L-D |
 |---|---|
-| brawler | 36-4-0 |
-| holder | 40-0-0 |
-| hunter | 35-5-0 |
-| random | 40-0-0 |
-| **Total** | **151-9-0 (94.4%)** |
+| brawler | 40-0-0 |
+| holder | 37-3-0 |
+| hunter | 37-3-0 |
+| random | 38-2-0 |
+| **Total** | **152-8-0 (95%)** |
 
-Against the unmodified starter controller (the `house-starter` baseline): 40-0-0
-over 40 games. This controller was iterated from ranked-loss replay autopsies:
+Against the unmodified starter controller (the `house-starter` baseline): 36-4-0
+over 40 games. This controller was iterated from ranked-loss replay autopsies.
 v2 answered a missile+drone loss (drone-spotter engagement, anti-lock relocation,
-carrier hunting); v3 answered two further losses — an MBT wedged on a city
+carrier hunting). v3 answered two further losses — an MBT wedged on a city
 building by corner-cutting path following (831 blocked ticks, zero centre
 ticks) and a parked missile carrier that was never shot while both scouts left
-their flanks chasing a drone. v3 adds corner-safe path following, scout flank
-discipline with scout-duel retreat, top-priority carrier focus fire, wider
-carrier hunting, and relocation that still moves when every shadow spot is
-visible. On the same seeds v3 improved on v2 against every house opponent
-without turning any previous win into a loss (151-9 vs 139-21 over 160 games;
-34-16 head-to-head), and building-blocked ticks fell from 4.3% to 0.7%. The upload smoke test passed on all three Season 3 map families
+their flanks chasing a drone — with corner-safe paths, scout flank discipline,
+and top-priority carrier focus fire. v4 studied the tactics of every opponent
+that beat us, plus the ladder's top bots, and adopted the proven patterns in
+original code: it runs the top-meta draft of **2 missile carriers + 2 drones** —
+drones station-keep at the best line-of-sight spotting point (a missile lock
+breaks after one unseen tick), carriers kite at 32-36 tiles outside MBT range,
+locks stay sticky, and carriers defend themselves against scouts. Two candidates
+were tested: a 2-MBT build scored 159-1 against the house bots but only 9-41
+against a 3-MBT phalanx proxy; the missile build scored 152-8 against the house
+bots, 44-6 against the phalanx proxy, 69-31 against the 2-MBT candidate over
+100 games, and 38-12 against v3, with no previously won matchup turning into a
+loss (the starter margin narrowed from 40-0 to 36-4, recorded here as measured).
+Opponent tactics were studied from public replays and reimplemented from
+scratch; no other entrant's code was copied. The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
 timeouts or exceptions. A server scrimmage against `house:hunter` finished 2-0.
 
