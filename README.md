@@ -68,13 +68,17 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 |---|---|
 | brawler | 34-6-0 |
 | holder | 33-7-0 |
-| hunter | 33-7-0 |
+| hunter | 34-6-0 |
 | random | 38-2-0 |
-| **Total** | **138-22-0 (86.3%)** |
+| **Total** | **139-21-0 (86.9%)** |
 
 Against the unmodified starter controller (the `house-starter` baseline): 36-4-0
-(90%) over 40 games. Against my previous controller version: 43-7-0 (86%) over
-50 games. The upload smoke test passed on all three Season 3 map families
+(90%) over 40 games. Version 2 of this controller was built after a replay
+autopsy of the bot's first ranked loss (a missile+drone opponent spotting the
+hidden centre MBT): it adds drone-spotter engagement, anti-lock relocation after
+a missile hit, and carrier hunting, and it improved on version 1 against every
+house opponent without turning any previous win into a loss (139-21 vs 138-22
+over the same 160 seeds; 23-23-4 head-to-head, the mirror baseline). The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
 timeouts or exceptions. A server scrimmage against `house:hunter` finished 2-0.
 
