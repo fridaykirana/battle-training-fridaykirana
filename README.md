@@ -66,19 +66,24 @@ Season 3 rules, 20 seeds × both sides = 160 games against the house bots:
 
 | Opponent | W-L-D |
 |---|---|
-| brawler | 34-6-0 |
-| holder | 33-7-0 |
-| hunter | 34-6-0 |
-| random | 38-2-0 |
-| **Total** | **139-21-0 (86.9%)** |
+| brawler | 36-4-0 |
+| holder | 40-0-0 |
+| hunter | 35-5-0 |
+| random | 40-0-0 |
+| **Total** | **151-9-0 (94.4%)** |
 
-Against the unmodified starter controller (the `house-starter` baseline): 36-4-0
-(90%) over 40 games. Version 2 of this controller was built after a replay
-autopsy of the bot's first ranked loss (a missile+drone opponent spotting the
-hidden centre MBT): it adds drone-spotter engagement, anti-lock relocation after
-a missile hit, and carrier hunting, and it improved on version 1 against every
-house opponent without turning any previous win into a loss (139-21 vs 138-22
-over the same 160 seeds; 23-23-4 head-to-head, the mirror baseline). The upload smoke test passed on all three Season 3 map families
+Against the unmodified starter controller (the `house-starter` baseline): 40-0-0
+over 40 games. This controller was iterated from ranked-loss replay autopsies:
+v2 answered a missile+drone loss (drone-spotter engagement, anti-lock relocation,
+carrier hunting); v3 answered two further losses — an MBT wedged on a city
+building by corner-cutting path following (831 blocked ticks, zero centre
+ticks) and a parked missile carrier that was never shot while both scouts left
+their flanks chasing a drone. v3 adds corner-safe path following, scout flank
+discipline with scout-duel retreat, top-priority carrier focus fire, wider
+carrier hunting, and relocation that still moves when every shadow spot is
+visible. On the same seeds v3 improved on v2 against every house opponent
+without turning any previous win into a loss (151-9 vs 139-21 over 160 games;
+34-16 head-to-head), and building-blocked ticks fell from 4.3% to 0.7%. The upload smoke test passed on all three Season 3 map families
 (nature, city, bridge) with a peak tick budget of 1 of 40 units and zero
 timeouts or exceptions. A server scrimmage against `house:hunter` finished 2-0.
 

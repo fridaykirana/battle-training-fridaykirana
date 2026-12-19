@@ -1,4 +1,13 @@
-// fridaykirana — battle.training Armor controller v3 (Season 3 aware, Season 2 safe)
+// fridaykirana — battle.training Armor controller v4 (Season 3 aware, Season 2 safe)
+// v4 changes after losing sets m_47279f5fc6e5 (city: hider wedged on a building
+// for 831 blocked ticks) and m_c74d18bd8dae (scouts abandoned the flanks and
+// the enemy missile carrier was never hunted):
+//  - Corner-safe 4-neighbour path following (no diagonal corner cutting).
+//  - Scout flank discipline + scout-duel survival retreat.
+//  - Missile carrier is top focus priority under missile threat; support (or
+//    a lone MBT with a lead) hunts it to a firing point.
+//  - Missile-hit relocation alternates hide spots even when no true shadow
+//    exists, instead of holding still.
 // v3 changes after losing set m_b9fdfa804000 to a drone+missile combo:
 //  - Missile-lock evasion: a unit spotted by an enemy drone while a missile
 //    carrier is alive relocates to a shadow spot (no LOS from drone height),
@@ -93,23 +102,34 @@ function bfsField(sx, sy) {
 function fieldAt(field, x, y) { const t = tileOf(x, y); const v = field[t[1] * W + t[0]]; return v < 0 ? 9999 : v; }
 
 function descend(field, u, lookTiles) {
-  const look = (lookTiles || 2) * FP;
-  let bestA = null, bestScore = Infinity;
+  // Corner-safe path following: step to the centre of a neighbouring tile
+  // with the lowest field value. Diagonals are allowed only when both
+  // orthogonal neighbours are passable, so the hull never cuts a building
+  // corner (the 16-direction 2-tile lookahead wedged an MBT against a city
+  // building for 831 blocked ticks in set m_47279f5fc6e5).
   const here = fieldAt(field, u.x, u.y);
-  for (let k = 0; k < 16; k++) {
-    const a = (k * FULL) / 16;
-    const rad = (a / FULL) * 2 * Math.PI;
-    const px = u.x + Math.cos(rad) * look, py = u.y + Math.sin(rad) * look;
-    const t = tileOf(px, py);
-    if (!PASS[t[1] * W + t[0]]) continue;
-    const fv = fieldAt(field, px, py);
-    const turnPen = Math.abs(angDiff(u.heading, Math.round(a))) / FULL * 2;
-    const score = fv + turnPen;
-    if (score < bestScore) { bestScore = score; bestA = Math.round(a); }
+  if (here === 0) return null;
+  const t = tileOf(u.x, u.y);
+  const cx = t[0], cy = t[1];
+  let best = null, bestScore = Infinity;
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for (const [dx, dy] of dirs) {
+    const nx = cx + dx, ny = cy + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    if (!PASS[ny * W + nx]) continue;
+    if (dx !== 0 && dy !== 0) {
+      if (!PASS[cy * W + nx] || !PASS[ny * W + cx]) continue; // no corner cutting
+    }
+    const fv = field[ny * W + nx];
+    if (fv < 0) continue;
+    const px = nx * FP + FP / 2, py = ny * FP + FP / 2;
+    const turnPen = Math.abs(angDiff(u.heading, angleTo(u.x, u.y, px, py))) / FULL * 1.5;
+    const diagPen = (dx !== 0 && dy !== 0) ? 0.35 : 0;
+    const score = fv + turnPen + diagPen;
+    if (score < bestScore) { bestScore = score; best = [px, py]; }
   }
-  if (bestA === null || here === 0) return null;
-  const rad = (bestA / FULL) * 2 * Math.PI;
-  return [Math.round(u.x + Math.cos(rad) * look), Math.round(u.y + Math.sin(rad) * look)];
+  if (best && bestScore < here + 2) return best;
+  return best;
 }
 
 function steerToward(u, spec, tx, ty, throttleFrac) {
@@ -265,8 +285,13 @@ function updateMemory(o) {
 const KIND_PENALTY = { mbt: 0, missile: 0, artillery: 3000, apc: 6000, engineer: 12000, scout: 15000, drone: 25000 };
 function pickFocus(o) {
   let best = null, bestScore = Infinity;
+  // under missile threat the carrier outranks even a damaged MBT: in set
+  // m_c74d18bd8dae the carrier sat at spawn all game, never shot at, while
+  // focus fire chewed on the enemy MBT and missiles killed all four units
+  const missileThreatNow = o.contacts.some(c => c.kind === "missile") || o.tick - MISSILE_HIT_TICK <= 600;
   for (const c of o.contacts) {
-    const score = c.hpFrac + (KIND_PENALTY[c.kind] ?? 8000);
+    let score = c.hpFrac + (KIND_PENALTY[c.kind] ?? 8000);
+    if (missileThreatNow && c.kind === "missile") score -= 40000;
     if (score < bestScore) { bestScore = score; best = c; }
   }
   return best;
@@ -373,7 +398,7 @@ function tickInner(o) {
       const cm = o.contacts.find(c => c.kind === "missile") || [...MEM.values()].find(m => m.kind === "missile");
       const cannotShootBack = !cm || dist(u.x, u.y, cm.x, cm.y) > FP * 26 || !segClear(u.x, u.y, cm.x, cm.y, (R.units[u.kind] || {}).eyeHeight || 5);
       const st0 = USTATE.get(u.id);
-      if (st0 && cannotShootBack) st0.relocateUntil = o.tick + 80;
+      if (st0 && cannotShootBack) { st0.relocateUntil = o.tick + 80; st0.hideIdx = (st0.hideIdx || 0) + 1; }
     }
     LAST_HP.set(u.id, u.hp);
   }
@@ -484,10 +509,16 @@ function tickInner(o) {
         const score = dist(u.x, u.y, s.x, s.y) / FP + (seenFromDrone ? 1000 : 0);
         if (score < bestScore) { bestScore = score; bestSpot = s; }
       }
-      // relocate only to a spot the drone truly cannot see; on open ground
-      // (e.g. a ford centre) moving changes nothing, so hold and keep firing
-      if (bestSpot && bestScore < 1000) goal = dist(u.x, u.y, bestSpot.x, bestSpot.y) > FP * 1.4 ? goField(u, FIELDS[oi], [bestSpot.x, bestSpot.y]) : null;
-      else goal = null;
+      // relocate to the best spot even when every spot is drone-visible:
+      // holding still under a lock is what killed the centre MBTs in set
+      // m_c74d18bd8dae; a moving hull at least forces re-aim and may cross
+      // a sight break. Alternate spots per hit so we do not bounce back.
+      if (bestSpot) {
+        const alt = spots[(st.hideIdx || 0) % spots.length];
+        const dest = bestScore < 1000 ? bestSpot : alt;
+        goal = dist(u.x, u.y, dest.x, dest.y) > FP * 1.4 ? goField(u, FIELDS[oi], [dest.x, dest.y]) : null;
+        if (!goal && bestScore >= 1000) goal = goField(u, FIELDS[oi], [alt.x, alt.y]);
+      } else goal = null;
     }
     else if (role === "hider") {
       const hide = HIDE_SPOTS[CENTRE_IDX][0];
@@ -523,7 +554,7 @@ function tickInner(o) {
         // cover the centre while the hider breaks the missile lock
         goal = goField(u, FIELDS[CENTRE_IDX], [centre.x, centre.y]);
         if (dist(u.x, u.y, centre.x, centre.y) <= centre.radius * 0.7) goal = null;
-      } else if (carrierMem && o.tick - carrierMem.tick <= 300 && o.tick - MISSILE_HIT_TICK <= 500 && dist(u.x, u.y, carrierMem.x, carrierMem.y) > FP * 26 && !segClear(u.x, u.y, carrierMem.x, carrierMem.y, spec.eyeHeight || 5) && hpFrac > 0.55 && o.units.filter(x => x.alive && x.kind === "mbt").length >= 2 && !protectLead) {
+      } else if (carrierMem && o.tick - carrierMem.tick <= 600 && (o.tick - MISSILE_HIT_TICK <= 900 || SAW_MISSILE) && dist(u.x, u.y, carrierMem.x, carrierMem.y) > FP * 20 && hpFrac > 0.45 && (o.units.filter(x => x.alive && x.kind === "mbt").length >= 2 || lead > 0) && !protectLead) {
         // hunt the missile carrier: advance to a firing point 22 tiles from its
         // last known position, on our side of it; the focus-fire logic shoots it
         const cxp = carrierMem.x + carrierMem.vx * Math.min(60, o.tick - carrierMem.tick);
@@ -534,7 +565,7 @@ function tickInner(o) {
         if (!PASS[ft[1] * W + ft[0]]) { fx = Math.round(cxp + Math.cos(back) * FP * 16); fy = Math.round(cyp + Math.sin(back) * FP * 16); }
         goal = dist(u.x, u.y, fx, fy) > FP * 2 ? goField(u, FIELDS[CENTRE_IDX], [fx, fy]) : null;
         if (segClear(u.x, u.y, cxp, cyp, spec.eyeHeight || 5) && dist(u.x, u.y, cxp, cyp) <= (gun.maxRange || FP * 30)) goal = null;
-      } else if (!carrierMem && o.tick - MISSILE_HIT_TICK <= 400 && hpFrac > 0.55 && o.units.filter(x => x.alive && x.kind === "mbt").length >= 2 && !protectLead) {
+      } else if (!carrierMem && o.tick - MISSILE_HIT_TICK <= 600 && hpFrac > 0.45 && (o.units.filter(x => x.alive && x.kind === "mbt").length >= 2 || lead > 0) && !protectLead) {
         // a missile hit us but the carrier is beyond our sensors: probe down
         // the enemy spawn lane until the carrier enters sensor range, then
         // focus fire (missile has top priority) kills it
@@ -556,13 +587,20 @@ function tickInner(o) {
       const ob = OBJS[OWN_FLANK];
       const fleeDist = phalanx ? FP * 28 : FP * 23;
       if (nearHeavy && nearHeavyD < fleeDist) st.fleeUntil = o.tick + 80;
-      // drone intercept: scout guns are anti-air; kill the spotter near our flank
-      const droneHunt = nearDrone && nearDroneD <= FP * (missileThreat ? 34 : 20) && !foeInOwnFlank && o.tick >= (st.fleeUntil || -1);
+      // scout-duel survival: an enemy scout on our flank with a clear HP
+      // edge kills a parked farmer (set m_47279f5fc6e5: both scouts died on
+      // their points). Fall back toward support, stay in contest range.
+      const foeScoutNear = o.contacts.find(c => c.kind === "scout" && dist(c.x, c.y, u.x, u.y) <= FP * 16);
+      const duelLosing = foeScoutNear && foeScoutNear.hpFrac > hpFrac * FP + 12000;
+      if (duelLosing) st.fleeUntil = o.tick + 60;
+      // drone intercept only near our flank: chasing the spotter across the
+      // map abandoned both flanks in set m_c74d18bd8dae (0 flank points)
+      const droneHunt = nearDrone && nearDroneD <= FP * 20 && dist(nearDrone.x, nearDrone.y, ob.x, ob.y) <= ob.radius + FP * 14 && !foeInOwnFlank && o.tick >= (st.fleeUntil || -1);
       if (droneHunt) {
         const lead = (gun.shellSpeed > 0 ? nearDroneD / gun.shellSpeed : 0);
         const dm = MEM.get(nearDrone.id);
         goal = dm ? [Math.round(dm.x + dm.vx * lead), Math.round(dm.y + dm.vy * lead)] : [nearDrone.x, nearDrone.y];
-        if (dist(u.x, u.y, ob.x, ob.y) > ob.radius + FP * (missileThreat ? 30 : 16)) goal = goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]);
+        if (dist(u.x, u.y, ob.x, ob.y) > ob.radius + FP * 10) goal = goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]);
       } else if (o.tick < st.fleeUntil) {
         goal = goField(u, FIELDS[CENTRE_IDX], [SUPPORT_SPOT.x, SUPPORT_SPOT.y]);
       } else if (fullHide && nearFoe && nearFoeD < FP * 30) {
@@ -574,6 +612,8 @@ function tickInner(o) {
     } else if (role === "patrol") {
       const fleeDist = phalanx ? FP * 28 : FP * 23;
       if (nearHeavy && nearHeavyD < fleeDist && !contactInCentre) st.fleeUntil = o.tick + 80;
+      const foeScoutNearP = o.contacts.find(c => c.kind === "scout" && dist(c.x, c.y, u.x, u.y) <= FP * 16);
+      if (foeScoutNearP && foeScoutNearP.hpFrac > hpFrac * FP + 12000) st.fleeUntil = o.tick + 60;
       // a drone overhead may mean a lock is building on us. If the drone is
       // inside our gun range, shoot it down (2 hits) instead of fleeing: a
       // dead spotter ends the lock chain. Flee only when it is out of reach.
@@ -598,16 +638,17 @@ function tickInner(o) {
         if (contactInCentre) goal = goField(u, FIELDS[CENTRE_IDX], [centre.x, centre.y]);
       } else if (o.tick < st.fleeUntil) {
         if (nearDrone && (missileThreat || SAW_DRONE)) {
-          // flee to a shadow spot the drone cannot see into, not just
-          // backwards: breaking sight for one tick resets the missile lock
-          const spots = SHADOW_SPOTS[CENTRE_IDX] && SHADOW_SPOTS[CENTRE_IDX].length ? SHADOW_SPOTS[CENTRE_IDX] : HIDE_SPOTS[CENTRE_IDX];
+          // flee to a shadow spot near the FOE flank (breaking sight resets
+          // the lock) — fleeing to centre shadow spots dragged the patrol
+          // scout into the centre kill zone in set m_c74d18bd8dae
+          const spots = SHADOW_SPOTS[FOE_FLANK] && SHADOW_SPOTS[FOE_FLANK].length ? SHADOW_SPOTS[FOE_FLANK] : HIDE_SPOTS[FOE_FLANK];
           let bs = null, bsc = Infinity;
           for (const s of spots) {
             const seen = segClear(nearDrone.x, nearDrone.y, s.x, s.y, 40);
             const sc = dist(u.x, u.y, s.x, s.y) / FP + (seen ? 1000 : 0);
             if (sc < bsc) { bsc = sc; bs = s; }
           }
-          goal = bs && bsc < 1000 ? goField(u, FIELDS[CENTRE_IDX], [bs.x, bs.y]) : goField(u, FIELDS[CENTRE_IDX], [SUPPORT_SPOT.x, SUPPORT_SPOT.y]);
+          goal = bs && bsc < 1000 ? goField(u, FIELDS[FOE_FLANK], [bs.x, bs.y]) : goField(u, FIELDS[FOE_FLANK], [OBJS[FOE_FLANK].x, OBJS[FOE_FLANK].y]);
         } else {
           goal = goField(u, FIELDS[CENTRE_IDX], [SUPPORT_SPOT.x, SUPPORT_SPOT.y]);
         }
