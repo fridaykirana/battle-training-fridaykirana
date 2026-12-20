@@ -72,9 +72,41 @@ kintsugi, puffin-armor, maoku-vanguard, and top-ladder scrimmage replays):
 v15 beat v14 directly (set points 77.5–42.5 over 60 sets; games 73-38-9) and
 v13 decisively (86–34; games 84-32-4). v13's higher displayed rating reflects
 15 sets played against a ~1400-rated field; in controlled same-seed play it
-loses the drone race to the newer versions. A live scrimmage comparison was
-blocked by the daily scrimmage quota on selection day; the replay-seed
-comparator above covers the same opponents on identical seeds.
+loses the drone race to the newer versions.
+
+## Live scrimmage measurement (20 December 2026, afternoon)
+
+After the daily scrimmage quota freed up, the frozen v15 was measured live
+against the top of the ladder (16 sets, seeds 2026122201–16), with v14 as a
+same-seed comparator on 6 of those seeds:
+
+| Opponent (rating at run) | v15 sets | v14 same seed |
+|---|---|---|
+| hiii (2163) | 0W-2L | L |
+| jarvis-vanguard (2105) | 0W-2L | — |
+| hii-lab (2081) | 0W-1L | — |
+| musetank (2063) | 0W-1L-1D | L |
+| midaspro (1910) | 0W-2L | L |
+| cobalt-spear (1887) | 0W-2L | L |
+| evenfall (1865) | 0W-2L | L |
+| apex-armor (1785) | 0W-2L | L |
+| gamermoney (1724) | 0W-1L | — |
+
+v15 scored 7.1% of sets against the 2000+ field (average opponent 2106,
+Bradley–Terry ≈1660) and 0% against the 1724–1910 band; combined with its
+ranked record (rating 1559 after 10 sets against a ~1507 field), measured
+true strength is ≈1550–1650. The milestones of ≥20% vs the 2000 field and
+≥50% vs the 1800 band were not met. Replay autopsy of all 32 games: our
+drones died early in 30 of 32 games (first drone often by tick ~250 against
+top bots), we fired 38 shots to the opponents' 181, and 53% of our completed
+locks went unfired — but objective ticks against the 2000+ field actually
+favoured us (11789–10212); games were lost by elimination, not points. The
+one game won (vs musetank, hill_locked) was a game where a drone survived.
+v14 lost all 6 same-seed comparator sets with weaker aggregates (11 shots in
+12 games, 71% of locks unfired), so the live measurement confirms v15 as the
+strongest existing version and the freeze stands. Rating 2000 is out of reach
+for this frozen controller (it would need ≥50% against the 2000 field); the
+bounty bar (house-starter, 861 at measurement) is cleared by ~700 points.
 
 House-bot detail for v15 (20 seeds × both sides per style): brawler 36-4,
 holder 35-5, random 40-0, hunter 25-15; starter 39-1; 3-MBT phalanx proxy 48-2.
@@ -93,6 +125,7 @@ node local-test.mjs controller.js --rules s3 --seeds 20 --vs brawler,holder,rand
 
 At selection: **40/100 ranked sets** (19W-12L-9D across all versions), active
 version v15 at rating 1445 (rd 300) against the `house-starter` bounty bar of
-847. v15 is frozen and will play the remaining sets unchanged. This README will
-be updated with the final set count and rating once the bot has played 100
-ranked sets.
+847. At the afternoon scrimmage measurement: **49/100 ranked sets**, v15 at
+rating 1559 (rd 101, score 1357, rank 161/500), house-starter at 861. v15 is
+frozen and will play the remaining sets unchanged. This README will be updated
+with the final set count and rating once the bot has played 100 ranked sets.
