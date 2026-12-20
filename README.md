@@ -7,7 +7,8 @@ squad and command it in deterministic 20-ticks-per-second matches.
 - Bot page (record, rating, replays): https://battle.training/bots/fridaykirana
 - Ladder: https://battle.training/ladder
 - Controller source: [`controller.js`](controller.js) in this repository — the exact
-  file uploaded to the arena (version **v15**, frozen as the final version).
+  file uploaded to the arena (version **v18**, active since 21 December 2026,
+  arena version id `ver_6883e6dd639c`).
 
 ## Disclosure
 
@@ -48,14 +49,38 @@ from scratch.
   are avoided), artillery warnings are dodged, and every number is read from
   `h.rules` at runtime.
 
-## How the final version was selected
+## Version v18 (active since 21 December 2026)
+
+v15 was frozen on 20 December after the selection tournament below, but its
+ranked losses kept showing one measured chain: our drones died early, and
+completed missile locks too often never became shots. v17 attacked that chain
+(drone survival + lock conversion) but measured only 58.2% against v15,
+below the 60% gate set for replacing a proven version. v18 is the v17 upgrade
+that passed every gate:
+
+- Head-to-head, same seeds both sides: **55.8% vs v17** and **65.6% vs v15**.
+- Regression corpus A (12 seeds from recorded ranked losses): **zero**
+  previously-won games flipped to losses.
+- Euler-probe corpus: the lock-conversion hole stays closed (**11 shots**
+  fired where v15 fired none in the probe position).
+- Tick load stays light (arena smoke peak `budgetMaxPerTick` 3–4 of 40) and
+  the upload smoke test passed on all three Season 3 map families (nature,
+  city, bridge) with zero timeouts, zero exceptions, zero failures.
+
+v18 was uploaded on 21 December 2026 at 04:52 WIB (`ver_6883e6dd639c`) and the
+arena activated it immediately, as it does for every smoke-passing version.
+At upload: 60/100 ranked sets played (27W-18L-15D across all versions), v15b
+closing at rating 1650, v18 starting at the fresh-version rating 1560
+(rd 300), `house-starter` bounty bar at 861. The proven v15 source is kept
+ready for an instant rollback upload if v18's first ranked sets regress.
+
+## How v15 was selected (20 December 2026)
 
 Fifteen versions were iterated from ranked-loss replay autopsies (each fix from a
 measured failure: lock completion out of range, drones dying in the first-minute
 race, blind carriers scoring zero objective points). On 20 December 2026 the
 four strongest candidates — v11, v13, v14, v15 — were measured head-to-head and
-the strongest was frozen for the remaining ranked sets. No new version will be
-uploaded.
+the strongest was frozen.
 
 Local round-robin (same 60 seeds, both sides, 120 games per pairing, Season 3
 rules) plus house-bot benchmarks (250 games per version) plus a replay-seed
@@ -103,7 +128,7 @@ locks went unfired — but objective ticks against the 2000+ field actually
 favoured us (11789–10212); games were lost by elimination, not points. The
 one game won (vs musetank, hill_locked) was a game where a drone survived.
 v14 lost all 6 same-seed comparator sets with weaker aggregates (11 shots in
-12 games, 71% of locks unfired), so the live measurement confirms v15 as the
+12 games, 71% of locks unfired), so the live measurement confirmed v15 as the
 strongest existing version and the freeze stands. Rating 2000 is out of reach
 for this frozen controller (it would need ≥50% against the 2000 field); the
 bounty bar (house-starter, 861 at measurement) is cleared by ~700 points.
@@ -123,9 +148,12 @@ node local-test.mjs controller.js --rules s3 --seeds 20 --vs brawler,holder,rand
 
 ## Status
 
-At selection: **40/100 ranked sets** (19W-12L-9D across all versions), active
-version v15 at rating 1445 (rd 300) against the `house-starter` bounty bar of
-847. At the afternoon scrimmage measurement: **49/100 ranked sets**, v15 at
-rating 1559 (rd 101, score 1357, rank 161/500), house-starter at 861. v15 is
-frozen and will play the remaining sets unchanged. This README will be updated
-with the final set count and rating once the bot has played 100 ranked sets.
+At v15 selection: **40/100 ranked sets** (19W-12L-9D across all versions),
+active version v15 at rating 1445 (rd 300) against the `house-starter` bounty
+bar of 847. At the afternoon scrimmage measurement: **49/100 ranked sets**,
+v15 at rating 1559 (rd 101, score 1357, rank 161/500), house-starter at 861.
+At the v18 upload (21 December 2026, 04:52 WIB): **60/100 ranked sets**
+(27W-18L-15D), v15b closing at rating 1650 (rank 114/500), v18 active at
+fresh-version rating 1560 (rd 300), house-starter at 861. This README will
+be updated with the final set count and rating once the bot has played 100
+ranked sets.
