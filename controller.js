@@ -1,4 +1,51 @@
-// fridaykirana — battle.training Armor controller v13 (Season 3 aware, Season 2 safe)
+// fridaykirana — battle.training Armor controller v15 (Season 3 aware, Season 2 safe)
+// v15 = v14 + full-loss autopsy 20 Dec (12L+9D, bedah-semua-20des):
+// (1) Objective conversion: the costliest v13 pattern was healthy blind
+// carriers staging scoreless after the drone race (set 33: 0-28298 with
+// both carriers at 90hp; set 36 g1: 0-15940; set 38 g1: killed 3 foe
+// ground units by t990, then 0 objective ticks in 3800 ticks). Blind
+// carriers now contest the centre from shadow spots whenever no enemy
+// carrier is LOCATED within 46 of it and no foe ground unit is near,
+// and carrier2 farms the best flank; a lone blind carrier takes the
+// centre. Guaranteed 0 points loses; a micro-moving sitter with expo
+// evasion and hit-relocation at least contests.
+// (2) MBT firing geometry (set 31 kintsugi, 3 MBT city: carriers died
+// t320/t622 at 17-31 tiles from MBTs): firing point vs an MBT target is
+// 37 tiles, and the lock>=35 close-in no longer overrides an MBT band
+// threat inside 34 tiles unless the shot is about to fire.
+// (3) Point-blank self-spot duel (set 36 g2: our last carrier sat 2-7
+// tiles from the enemy carrier for 3000 ticks, locks resetting at
+// 10-46, died t4244): blind carriers hold a 12-16 tile ring around the
+// located target and hold still inside it so the lock completes;
+// min-range back-out is 12 tiles with a lateral offset.
+// (4) Stuck recovery (set 37 g1: carrier blocked 732 ticks, 0 shots;
+// set 22 g2: 840 blocked): 50+ consecutive blocked ticks trigger a
+// 40-tick unstick drive toward spawn with a lateral offset instead of
+// the 8-tick reverse that re-aims into the same building.
+// v14 = v13 + set 21-25 autopsy fixes (bedah-set-21-25-dan-v14.md):
+// (1) Carrier close-in starts at the first lock tick for every target
+// kind and overrides the MBT keep-out band + exposure evasion once the
+// lock is 35+ built (set 22 g1: lock on the enemy carrier held 324
+// ticks at 43-50 tiles while the MBT memory band pushed our carriers
+// east; set 23: locks completed at 48-54 tiles and reset unfired;
+// carriers only began closing at lock 35, ~15 ticks before completion,
+// far too late at carrier speed). Firing point 34 tiles.
+// (2) Drone hold/close-to-20 to finish a lock only when a carrier can
+// actually fire at completion (within 40 of the focus and reload ready
+// in time); otherwise the drone evades at exposure 20 instead of
+// parking inside the enemy carrier's range (set 22 g1: drones parked
+// at (68,49)/(69,50) for 260+ ticks, killed at t410/t611; set 23:
+// drones died t158-359 while our locks sat unfired at 48+ tiles).
+// (3) Carrier exposure counts enemy-drone proximity (within its 36
+// sensor) as well as modelled LOS: on the city map the LOS model said
+// "hidden" while the engine lock built for 164 ticks (set 25 g2,
+// carrier parked at (51,69) t200-638 and died there). Post-fire
+// relocation: firing sets relocateUntil so a carrier never sits on
+// its firing tile through the 200-tick reload under a live lock.
+// (4) Blind endgame (0 drones): carriers hunt a located centre sitter
+// from memory and carrier2 farms an empty flank instead of staging
+// scoreless (set 22: 0 points in both games, hill_locked 0-31332,
+// both w2 flanks empty for 3800+ ticks).
 // v12 = v11 + set-20 autopsy fixes (m_374442356898 vs c41sr, mirror
 // 2 missile + 2 drone, lost 0-2): (1) volley discipline — both carriers
 // fired the same tick at a 30hp drone in both games (140 dmg each, second
@@ -985,7 +1032,7 @@ function tickInner(o) {
       // and shot us at t703/t982; we retreated, never fired back, and
       // surrendered the hill). Critical hp still retreats.
       const lockFight = (u.lockTicks || 0) >= 25 && target && target.kind === "missile" && o.units.some(x => x.alive && x.kind === "missile" && x.id !== u.id);
-      if (!st.retreat && (u.ammo === 0 || (hpFrac < 0.18 && nearHeavyD < FP * 28) || (!lockFight && ((hpFrac < 0.3 && nearHeavyD < FP * 28) || (hpFrac < 0.45 && foeCarrierAlive && (st.expo || 0) >= 15))))) st.retreat = true;
+      if (!st.retreat && (u.ammo === 0 || (hpFrac < 0.18 && nearHeavyD < FP * 28) || (!lockFight && ((hpFrac < 0.3 && nearHeavyD < FP * 28) || (hpFrac < 0.45 && foeCarrierAlive && ((st.expo || 0) >= 15 || (st.spottedTicks || 0) >= 25)))))) st.retreat = true;
       // retreat ends at full ammo, or >=4 rounds while at spawn, or when
       // the threat has backed off beyond kite range (a 12 HP carrier at
       // 34 tiles still out-trades an MBT; v5's first cut oscillated at
@@ -1282,12 +1329,40 @@ function tickInner(o) {
         const t = tileOf(kx, ky);
         return (t[0] >= 0 && t[1] >= 0 && t[0] < W && t[1] < H && PASS[t[1] * W + t[0]]) ? [kx, ky] : null;
       };
+      // v14: close-in helper. A lock needs 50 visible ticks but carrier
+      // speed closes only ~5 tiles in that window, so closing must start
+      // at the first lock tick (v13 waited for lock 35 on non-drone
+      // targets: sets 22/23/25 locks completed at 41-61 tiles and reset
+      // unfired). At lock 35+ the close overrides the MBT band and the
+      // exposure evasion: the shot is the race (set 22 g1 the band
+      // pushed our carriers east for 324 lock ticks).
+      const closeToFire = () => {
+        // v15: vs an MBT the firing point is 37 tiles — 34 still lets a
+        // closing MBT enter its 30-tile gun range during our reload
+        // (set 31: carriers died at 17-31 tiles from MBTs).
+        const fireDist = target && target.kind === "mbt" ? 37 : target && target.kind === "drone" ? 33 : 34;
+        const dirA = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
+        const ax = Math.round(target.x + Math.cos(dirA) * FP * fireDist), ay = Math.round(target.y + Math.sin(dirA) * FP * fireDist);
+        return goToPoint(u, FIELDS[CENTRE_IDX], [ax, ay]);
+      };
+      const wantClose = target && tgtD > FP * 38 && u.ammo > 0;
+      // v14: drone-proximity exposure. The LOS model misses engine locks
+      // on city maps (set 25 g2: lock built 164 ticks on a carrier our
+      // model called hidden); an enemy drone inside its 36 sensor for
+      // 22+ ticks counts as exposure for evasion/retreat purposes.
+      const expoEff = Math.max(expo, (foeCarrierAlive && nearDrone && nearDroneD <= FP * 36) ? (st.spottedTicks || 0) : 0);
       if (target && tgtD < FP * 10) {
         // inside missile min-range band: back out to firing distance
         // (phalanx diagnosis: carrier closed to 5 tiles, lock built to 84,
         // could not fire below minRange 6, died point-blank)
+        // v15: 12 tiles with a lateral offset (set 36 g2: straight 9-tile
+        // back-outs oscillated at 2-7 tiles from the enemy carrier for
+        // 3000 ticks and the lock never completed).
         const away = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
-        goal = [Math.round(u.x + Math.cos(away) * FP * 9), Math.round(u.y + Math.sin(away) * FP * 9)];
+        const lat = (u.id % 2 === 0) ? 1 : -1;
+        goal = [Math.round(u.x + Math.cos(away) * FP * 12 - Math.sin(away) * FP * 5 * lat), Math.round(u.y + Math.sin(away) * FP * 12 + Math.cos(away) * FP * 5 * lat)];
+      } else if (wantClose && lockNow >= 35 && tgtD <= FP * 52 && !(bandThreat && bandThreat.kind === "mbt" && bandThreatD < FP * 34 && !aboutToFire)) {
+        goal = closeToFire();
       } else if (inBand && !aboutToFire) {
         // inside a direct-fire keep-out band (memory-inclusive): drive to
         // band+3 from the threat, toward our spawn. Holding position for a
@@ -1300,7 +1375,7 @@ function tickInner(o) {
         if (t[0] >= 0 && t[1] >= 0 && t[0] < W && t[1] < H && PASS[t[1] * W + t[0]]) goal = goToPoint(u, FIELDS[CENTRE_IDX], [kx, ky]);
         else { const away = angleTo(bandThreat.x, bandThreat.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 9), Math.round(u.y + Math.sin(away) * FP * 9)]; }
         if (bandThreatD < FP * 16) reverseOut = false;
-      } else if (foeCarrierAlive && (expo >= 22 || o.tick < (st.relocateUntil || -1)) && !aboutToFire) {
+      } else if (foeCarrierAlive && (expoEff >= 22 || o.tick < (st.relocateUntil || -1)) && !aboutToFire) {
         // lock evasion: break enemy LOS before their 50-tick lock completes
         const pool = inCentre ? CENTRE_SHADOW_IN : STAGE_SPOTS.concat(CENTRE_SHADOW_IN);
         let best = null, bestScore = Infinity;
@@ -1310,17 +1385,12 @@ function tickInner(o) {
           if (sc < bestScore) { bestScore = sc; best = s; }
         }
         if (best && bestScore < 1000) goal = goToPoint(u, FIELDS[CENTRE_IDX], [best.x, best.y]);
+        else if (nearDrone) { const away = angleTo(nearDrone.x, nearDrone.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 12), Math.round(u.y + Math.sin(away) * FP * 12)]; }
         else if (threat) { const away = angleTo(threat.x, threat.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 10), Math.round(u.y + Math.sin(away) * FP * 10)]; }
-      } else if (target && lockNow >= (target.kind === "drone" ? 1 : lockNeed - 15) && tgtD > (lockNow >= lockNeed ? FP * 38 : (gun.maxRange || FP * 40))) {
-        // lock building but out of range: close to a 36-tile firing point
-        // (drone targets: start closing at lock 20 so the carrier is in
-        // range when the 50-tick lock completes — the drone race is won
-        // by whoever fires first)
-        // point on our side of the target — never drive at the target
-        // itself (that parks the carrier inside MBT gun range/min-range)
-        const dirA = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
-        const ax = Math.round(target.x + Math.cos(dirA) * FP * 36), ay = Math.round(target.y + Math.sin(dirA) * FP * 36);
-        goal = goToPoint(u, FIELDS[CENTRE_IDX], [ax, ay]);
+      } else if (wantClose) {
+        // v14: pre-close from the first lock tick (any target kind) so
+        // the carrier is inside 40 when the 50-tick lock completes.
+        goal = closeToFire();
       } else if (target && lockNow >= 35 && tgtD <= (gun.maxRange || FP * 40)) {
         goal = null; // hold the firing position; the shot is seconds away
       } else if (ourDronesAlive === 0) {
@@ -1354,14 +1424,62 @@ function tickInner(o) {
           return st.cSpot;
         };
         if (target) {
-          if (tgtD > FP * 17) goal = goToPoint(u, FIELDS[CENTRE_IDX], [target.x, target.y]);
-          else if (tgtD < FP * 8) { const away = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 6), Math.round(u.y + Math.sin(away) * FP * 6)]; }
+          // v15: hold a 12-16 tile ring around the located target and
+          // hold still inside it. Set 36 g2 our carrier chased the
+          // target point, sat at 2-7 tiles (below/near minRange 6) and
+          // its lock reset at 10-46 ticks for 3000 ticks; a still
+          // carrier at 12-16 with own-sensor LOS completes the lock.
+          if (tgtD > FP * 16) {
+            const dirA = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI;
+            goal = goToPoint(u, FIELDS[CENTRE_IDX], [Math.round(target.x + Math.cos(dirA) * FP * 14), Math.round(target.y + Math.sin(dirA) * FP * 14)]);
+          } else if (tgtD < FP * 10) { const away = angleTo(target.x, target.y, u.x, u.y) / FULL * 2 * Math.PI; goal = [Math.round(u.x + Math.cos(away) * FP * 12), Math.round(u.y + Math.sin(away) * FP * 12)]; }
           else goal = null;
         } else if (FCARRIERS[0] && dist(u.x, u.y, FCARRIERS[0].x, FCARRIERS[0].y) <= FP * 60) {
           // hunt only a nearby located carrier; trekking across the map
           // blind toward a stale memory position walks into enemy drones
           goal = goToPoint(u, FIELDS[CENTRE_IDX], [FCARRIERS[0].x, FCARRIERS[0].y]);
-        } else if (centreSafe) {
+        } else if (u.ammo > 0 && (() => {
+          // v14: hunt a located centre sitter from memory. Set 22: both
+          // blind carriers staged scoreless for 3800 ticks while an
+          // MBT at 60hp held the centre (hill_locked 0-31332). Closing
+          // to self-spot range (17) lets the lock build and fire.
+          let sitter = null, sitterD = Infinity;
+          for (const m of MEM.values()) {
+            if (m.kind === "drone") continue;
+            const age = o.tick - m.tick;
+            if (age > 500) continue;
+            const px = Math.round(m.x + m.vx * age), py = Math.round(m.y + m.vy * age);
+            if (dist(px, py, centre.x, centre.y) > centre.radius + FP * 6) continue;
+            const d = dist(u.x, u.y, px, py);
+            if (d < sitterD) { sitterD = d; sitter = [px, py]; }
+          }
+          if (sitter) { goal = goToPoint(u, FIELDS[CENTRE_IDX], sitter); return true; }
+          return false;
+        })()) {
+          // goal set by the sitter hunt above
+        } else if (role === "carrier2" && (() => {
+          // v14: farm an empty flank instead of staging scoreless
+          // (set 22: both w2 flanks sat empty all game). Skip a flank
+          // with a located enemy carrier within 42 tiles.
+          for (const oi of [OWN_FLANK, FOE_FLANK]) {
+            if (oi < 0 || oi === CENTRE_IDX) continue;
+            const ob = OBJS[oi], stO = o.objectives[oi];
+            if (stO && stO.state === "held" && stO.owner === SIDE) continue;
+            if (FCARRIERS.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 42)) continue;
+            goal = dist(u.x, u.y, ob.x, ob.y) > ob.radius * 0.5 ? goField(u, FIELDS[oi], [ob.x, ob.y]) : null;
+            return true;
+          }
+          return false;
+        })()) {
+          // goal set by the flank farm above
+        } else if (centreSafe || (!foeCarrierNearCentre && !foeGroundNearCentre && o.tick >= CENTRE_OPENS)) {
+          // v15 objective conversion: blind carriers contest the centre
+          // whenever no enemy carrier is LOCATED within 46 of it.
+          // Sets 33/36/38: healthy blind carriers staged at 0 points
+          // for thousands of ticks and lost hill_locked; an unlocated
+          // carrier might lock a sitter, but micro-moving shadow spots
+          // + expo evasion + hit relocation give the sitter a fight,
+          // while staging is a guaranteed scoreless loss.
           const s = blindSpot(CENTRE_SHADOW_IN);
           goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null;
         } else {
@@ -1428,6 +1546,15 @@ function tickInner(o) {
           const foeNearFlank = foeHeavies.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 30) || FCARRIERS.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 40);
           if (foeNearFlank) { const s = STAGE_SPOTS[1] || STAGE_SPOTS[0]; goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null; }
           else goal = dist(u.x, u.y, ob.x, ob.y) > ob.radius * 0.5 ? goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]) : null;
+        } else if (o.tick > 1800 && o.score[SIDE] === 0 && !foeCarrierNearCentre && OWN_FLANK >= 0) {
+          // v15 scoreless pressure: past t1800 with 0 points and no
+          // located enemy carrier near the centre, carrier2 farms our
+          // flank instead of staging (sets 33/38: 0 points all game
+          // while flanks sat empty).
+          const ob = OBJS[OWN_FLANK];
+          const foeNearFlank = foeHeavies.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 30) || FCARRIERS.some(c => dist(c.x, c.y, ob.x, ob.y) <= FP * 40);
+          if (!foeNearFlank) goal = dist(u.x, u.y, ob.x, ob.y) > ob.radius * 0.5 ? goField(u, FIELDS[OWN_FLANK], [ob.x, ob.y]) : null;
+          else { const s = CENTRE_SHADOW_IN[1] || CENTRE_SHADOW_IN[0]; goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null; }
         } else if (centreSafe) {
           const s = CENTRE_SHADOW_IN[1] || CENTRE_SHADOW_IN[0];
           goal = s ? goToPoint(u, FIELDS[CENTRE_IDX], [s.x, s.y]) : null;
@@ -1490,9 +1617,21 @@ function tickInner(o) {
       // (200-tick reload) and died at t252. If no carrier is ready (or
       // ready within the remaining lock time), evade instead.
       const fireImminent = carrierFocus && o.units.some(x => x.alive && x.kind === "missile" && x.ammo > 0 && (x.reload === 0 || x.reload <= Math.max(0, 50 - focusLockTicks) + 5));
-      if (focusLockTicks >= 10 && seesFocus && !gunThreat && dist(u.x, u.y, carrierFocus.x, carrierFocus.y) <= FP * 26) {
+      // v14: holding still (or closing to 20) to finish a lock only pays
+      // when a carrier can actually FIRE at completion: inside 40 of
+      // the focus and reload-ready in time. Sets 22/23: our drones
+      // parked inside the enemy carrier's range for locks our carriers
+      // sat 43-54 tiles away from, and died at t158-611 while the lock
+      // never fired. If no carrier can fire, evade at exposure 20 and
+      // live to re-spot once the carriers have closed.
+      const canFireSoon = carrierFocus && o.units.some(x => x.alive && x.kind === "missile" && x.ammo > 0 && dist(x.x, x.y, carrierFocus.x, carrierFocus.y) <= FP * 40 && (x.reload === 0 || x.reload <= Math.max(0, 50 - focusLockTicks) + 5));
+      if (focusLockTicks >= 10 && seesFocus && !gunThreat && !canFireSoon && foeCarrierAlive && expo >= 20) {
+        st.hideIdx = (st.hideIdx || 0) + 1;
+        goal = evadeGoal() || [SPAWN[0], SPAWN[1]];
+        st.evadeUntil = o.tick + 30;
+      } else if (focusLockTicks >= 10 && seesFocus && !gunThreat && dist(u.x, u.y, carrierFocus.x, carrierFocus.y) <= FP * 26) {
         goal = null;
-      } else if (focusLockTicks >= 10 && seesFocus && !gunThreat) {
+      } else if (focusLockTicks >= 10 && seesFocus && !gunThreat && canFireSoon) {
         // lock building but we hold it at the sensor edge: close to 20
         // tiles so LOS survives the target's movement (set 20 game 2:
         // lock completed t210 and t294, broke both times at 33-36 tiles)
@@ -1526,7 +1665,7 @@ function tickInner(o) {
         // 19-38 and reset for 1000+ ticks)
         const lockBuilding = shadowT && o.units.some(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id && (x.lockTicks || 0) >= 1);
         const maxLockOnFocus = shadowT ? Math.max(0, ...o.units.filter(x => x.alive && x.kind === "missile" && x.lockTarget === shadowT.id).map(x => x.lockTicks || 0)) : 0;
-        if (shadowT && maxLockOnFocus >= 25 && dist(u.x, u.y, shadowT.x, shadowT.y) > FP * 24) {
+        if (shadowT && maxLockOnFocus >= 25 && dist(u.x, u.y, shadowT.x, shadowT.y) > FP * 24 && o.units.some(x => x.alive && x.kind === "missile" && dist(x.x, x.y, shadowT.x, shadowT.y) <= FP * 42)) {
           // any lock building: close to 20 tiles for a solid LOS margin
           // (v12: was >=25; set 20 game 2 locks completed t210/t294 and
           // broke at the 33-36 sensor edge while carriers reloaded —
@@ -1696,7 +1835,7 @@ function tickInner(o) {
         if (ready.length && ready[0].id !== u.id) volleyHold = true;
         if (VOLLEY.targetId === target.id && VOLLEY.shooterId !== u.id && o.tick - VOLLEY.tick < 30) volleyHold = true;
       }
-      if (!volleyHold && (u.lockTicks || 0) >= (gun.lockTicks || 50) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0 && !st.holdFire) { order.fire = true; firing = true; VOLLEY = { targetId: target.id, tick: o.tick, shooterId: u.id }; }
+      if (!volleyHold && (u.lockTicks || 0) >= (gun.lockTicks || 50) && u.reload === 0 && d >= (gun.minRange || 0) && d <= (gun.maxRange || FP * 40) && u.ammo > 0 && !st.holdFire) { order.fire = true; firing = true; VOLLEY = { targetId: target.id, tick: o.tick, shooterId: u.id }; if (foeCarrierAlive) st.relocateUntil = o.tick + 50; }
     } else if (target && gun.mode === "direct") {
       const d = dist(u.x, u.y, target.x, target.y);
       const flight = gun.shellSpeed > 0 ? d / gun.shellSpeed : 0;
@@ -1746,8 +1885,23 @@ function tickInner(o) {
 
     // ---------- apply movement ----------
     if (o.canMove) {
-      if (u.blocked) st.blockedUntil = o.tick + 8;
-      if (o.tick < st.blockedUntil) {
+      // v15 stuck recovery: count consecutive blocked ticks; 50+ means
+      // the 8-tick reverse keeps re-aiming into the same building
+      // (set 37 g1: 732 blocked ticks, 0 shots). Drive 40 ticks toward
+      // spawn with a lateral offset to clear the obstacle corner.
+      st.blockedStreak = u.blocked ? (st.blockedStreak || 0) + 1 : 0;
+      if (st.blockedStreak >= 50) { st.unstickUntil = o.tick + 40; st.blockedStreak = 0; st.unstickSign = (st.unstickSign || 1) * -1; }
+      if (o.tick < (st.unstickUntil || -1) && u.kind !== "drone") {
+        const homeA = angleTo(u.x, u.y, SPAWN[0], SPAWN[1]) / FULL * 2 * Math.PI;
+        const sgn = st.unstickSign || 1;
+        const ux = Math.round(u.x + Math.cos(homeA) * FP * 10 - Math.sin(homeA) * FP * 8 * sgn);
+        const uy = Math.round(u.y + Math.sin(homeA) * FP * 10 + Math.cos(homeA) * FP * 8 * sgn);
+        const s = steerToward(u, spec, ux, uy, 1);
+        order.steer = s.steer; order.throttle = s.throttle;
+      } else if (u.blocked) {
+        st.blockedUntil = o.tick + 8;
+        order.throttle = -FP; order.steer = FP;
+      } else if (o.tick < st.blockedUntil) {
         order.throttle = -FP; order.steer = FP;
       } else if (reverseOut && nearHeavy) {
         // reverse out facing the threat: front armour toward the enemy
