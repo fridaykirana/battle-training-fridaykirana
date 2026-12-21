@@ -7,8 +7,8 @@ squad and command it in deterministic 20-ticks-per-second matches.
 - Bot page (record, rating, replays): https://battle.training/bots/fridaykirana
 - Ladder: https://battle.training/ladder
 - Controller source: [`controller.js`](controller.js) in this repository — the exact
-  file uploaded to the arena (version **v18**, active since 21 December 2026,
-  arena version id `ver_6883e6dd639c`).
+  file uploaded to the arena (version **v19**, active since 21 December 2026,
+  arena version id `ver_1ad66bd98d3f`).
 
 ## Disclosure
 
@@ -23,40 +23,75 @@ battle.training is free.
 
 ## The squad and the doctrine
 
-Draft (12 points): **2 missile carriers + 2 drones** — the top-meta draft adopted
-after studying the tactics of opponents that beat earlier versions, reimplemented
-from scratch.
+Draft (12 points): **1 missile carrier + 1 MBT + 2 drones**. The MBT is the
+centre anchor the earlier 2-carrier drafts lacked: v18's ranked autopsies showed
+five of its eight losses were hill losses against 3-MBT squads that parked the
+centre while our 90-hp carriers could not contest it.
 
-- **Drones are the eyes.** They hunt actively, hold line-of-sight on the shared
-  focus target, and hold position to finish a lock instead of evading it away.
-  A missile lock breaks after one unseen tick, so lock continuity is the core
-  skill: sticky target focus, distinct shadow spots, and carriers that close to
-  firing geometry from the first lock tick.
-- **Carriers kite at missile range** (outside MBT direct-fire range), with volley
-  discipline: one designated shooter per one-hit target, so two missiles are
-  never wasted on the same 30-hp drone while both carriers reload together.
-- **Blind conversion:** if both drones die, the carriers do not stage and wait.
-  A blind carrier contests the centre from a shadow spot when no enemy carrier
-  is mapped near it, farms a flank, and holds a 12–16 tile self-spot ring so
-  its own lock can complete.
-- **MBT geometry:** firing points against MBT targets sit at 37 tiles, and a
-  close-in lock never overrides the MBT danger band while the shot is not ready.
-- **Anti-stuck recovery:** a hull blocked for 50+ consecutive ticks drives an
-  unstick leg toward spawn with a lateral offset instead of reversing into the
-  same building.
+- **Drones are the eyes.** A separated sensor pair with penetration discipline:
+  a drone does not push deep into a spotted enemy carrier's lock envelope
+  unless our own carrier is in counter-lock range, and it answers being locked
+  with geometry, not panic — the top-tier replay study measured our first
+  drone dying around tick 220 against elite bots, versus tick ~1400 for them.
+- **The carrier kites in the 30–40 tile band** — inside missile range, outside
+  MBT cannon range — with a hard floor: no ground enemy is allowed inside
+  8 tiles. v18's carriers died at 1.2–2.6 tiles from MBTs that closed under
+  the missile minimum range while the carrier stood still; that exact failure
+  is what the kiting floor exists to prevent.
+- **Lock discipline:** a completed lock with the target inside firing range
+  fires within a few ticks (a watchdog closes the "locked but never fired"
+  hole measured in v15's losses), and a two-missile volley is spent on one
+  target only when the combined damage actually kills it.
+- **Blind protocol:** if both drones die, the carrier does not push the centre
+  and die there. When blind and ahead on score it hides — breaks line of
+  sight, moves off after any shot so muzzle flashes do not hand the enemy a
+  target — because a blind carrier that shot from the centre lost a set it
+  was leading 7452–661.
 - Movement follows BFS distance fields computed once in `hello()` over tiles
-  the rules mark passable (`h.rules.terrainSpeed[class] > 0`, so city buildings
-  are avoided), artillery warnings are dodged, and every number is read from
-  `h.rules` at runtime.
+  the rules mark passable, artillery warnings are dodged, and every number is
+  read from `h.rules` at runtime.
 
-## Version v18 (active since 21 December 2026)
+## Version v19 (active since 21 December 2026)
+
+v18 (below) played 20 ranked sets and closed at rating 1679 with an 8W-8L-4D
+record. Every loss was dissected from its replay. The pattern was not one
+hole but three: the drone-duel chain against lock-hunting carriers, hill
+losses against 3-MBT centre parks (five of eight losses, including three in a
+row), and carriers dying to close-in MBTs under the missile minimum range.
+Local sparring bots were built to imitate each archetype, and v19 candidates
+were iterated against them plus every previous version of this bot.
+
+Measured locally (same seeds, both sides):
+
+- **vs v18: 80.8%** (80-19-1 over 100 games); v18 itself beat v15 65.6%.
+- Lock-hunter sparring (the flash-vanguard archetype): **85–87%**; deep-hunter
+  sparring: **91%**, first drone death median tick 827.
+- 3-MBT centre-rush sparring: **90%**; a 3-MBT-pure sparring bot modelled on
+  the strongest public 3-MBT controller: **85.5%** (v18 managed 9.5% against
+  the same archetype).
+- Honest hole: against a 2-MBT + scout-swarm archetype v19 measures only
+  **54.5%** — without a scout of its own, centre contest against two MBTs is
+  weak. Blind carrier deaths are reduced versus v18 but not zero.
+- Tick load stays light (p99 0.195–0.256 ms locally) and the upload smoke
+  test passed on all three Season 3 map families with zero failures, zero
+  timeouts, zero exceptions.
+
+v19 was uploaded on 21 December 2026 at 17:52 WIB (`ver_1ad66bd98d3f`) and
+the arena activated it immediately, as it does for every smoke-passing
+version. At upload: 80/100 ranked sets played (35W-26L-19D across all
+versions), v18 closing at rating 1679, v19 starting at the fresh-version
+rating 1583 (rd 300), `house-starter` bounty bar at 850. Iteration continues
+locally against the scout-swarm hole; the proven v18 source is kept ready
+for a rollback upload if v19's ranked sets regress.
+
+## Version v18 (21 December 2026, 04:52–17:52 WIB)
 
 v15 was frozen on 20 December after the selection tournament below, but its
 ranked losses kept showing one measured chain: our drones died early, and
 completed missile locks too often never became shots. v17 attacked that chain
 (drone survival + lock conversion) but measured only 58.2% against v15,
-below the 60% gate set for replacing a proven version. v18 is the v17 upgrade
-that passed every gate:
+below the 60% gate set for replacing a proven version. v18 was the v17
+upgrade that passed every gate:
 
 - Head-to-head, same seeds both sides: **55.8% vs v17** and **65.6% vs v15**.
 - Regression corpus A (12 seeds from recorded ranked losses): **zero**
@@ -67,12 +102,13 @@ that passed every gate:
   the upload smoke test passed on all three Season 3 map families (nature,
   city, bridge) with zero timeouts, zero exceptions, zero failures.
 
-v18 was uploaded on 21 December 2026 at 04:52 WIB (`ver_6883e6dd639c`) and the
-arena activated it immediately, as it does for every smoke-passing version.
-At upload: 60/100 ranked sets played (27W-18L-15D across all versions), v15b
+v18 was uploaded on 21 December 2026 at 04:52 WIB (`ver_6883e6dd639c`). At
+upload: 60/100 ranked sets played (27W-18L-15D across all versions), v15b
 closing at rating 1650, v18 starting at the fresh-version rating 1560
-(rd 300), `house-starter` bounty bar at 861. The proven v15 source is kept
-ready for an instant rollback upload if v18's first ranked sets regress.
+(rd 300), `house-starter` bounty bar at 861. It then played 20 sets
+(8W-8L-4D) to rating 1679 before v19 replaced it; its eight losses — all
+against opponents rated 1681–1744, five of them hill losses to 3-MBT
+squads — are the autopsies v19 was built from.
 
 ## How v15 was selected (20 December 2026)
 
@@ -138,13 +174,9 @@ holder 35-5, random 40-0, hunter 25-15; starter 39-1; 3-MBT phalanx proxy 48-2.
 Upload smoke test passed on all three Season 3 map families (nature, city,
 bridge), peak tick budget 3 of 40 units, zero timeouts or exceptions.
 
-Reproduce locally:
-
-```sh
-curl -O https://api.battle.training/sdk/arena-sim.mjs
-curl -O https://api.battle.training/sdk/local-test.mjs
-node local-test.mjs controller.js --rules s3 --seeds 20 --vs brawler,holder,random,hunter
-```
+The arena publishes its simulator and local test harness as part of the
+official controller documentation at battle.training; the measurements above
+were produced with that harness under Season 3 rules.
 
 ## Status
 
@@ -154,6 +186,8 @@ bar of 847. At the afternoon scrimmage measurement: **49/100 ranked sets**,
 v15 at rating 1559 (rd 101, score 1357, rank 161/500), house-starter at 861.
 At the v18 upload (21 December 2026, 04:52 WIB): **60/100 ranked sets**
 (27W-18L-15D), v15b closing at rating 1650 (rank 114/500), v18 active at
-fresh-version rating 1560 (rd 300), house-starter at 861. This README will
-be updated with the final set count and rating once the bot has played 100
-ranked sets.
+fresh-version rating 1560 (rd 300), house-starter at 861. At the v19 upload
+(21 December 2026, 17:52 WIB): **80/100 ranked sets** (35W-26L-19D), v18
+closing at rating 1679 (rank 92/500), v19 active at fresh-version rating
+1583 (rd 300), house-starter at 850. This README will be updated with the
+final set count and rating once the bot has played 100 ranked sets.
