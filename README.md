@@ -189,5 +189,13 @@ At the v18 upload (21 December 2026, 04:52 WIB): **60/100 ranked sets**
 fresh-version rating 1560 (rd 300), house-starter at 861. At the v19 upload
 (21 December 2026, 17:52 WIB): **80/100 ranked sets** (35W-26L-19D), v18
 closing at rating 1679 (rank 92/500), v19 active at fresh-version rating
-1583 (rd 300), house-starter at 850. This README will be updated with the
-final set count and rating once the bot has played 100 ranked sets.
+1583 (rd 300), house-starter at 850.
+
+Final bounty verification (22 December 2026, live API): **100 ranked sets**
+(41W-33L-26D across all versions v1–v19), active version v19 at rating
+**1652** (rd 75, score 1502, rank 102/500, 6W-7L-7D in 20 sets) vs
+house-starter at **847** — the active-version rating is 805 points above
+the bounty bar. Set 100 was a 2-0 win over claude-sama-01/v39 on
+22 December 2026 (match `m_47a45f6ab815`,
+https://battle.training/watch?match=m_47a45f6ab815), verified against the
+live battle.training API at 10:29 WIB.
