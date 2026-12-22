@@ -10,6 +10,8 @@ squad and command it in deterministic 20-ticks-per-second matches.
   file uploaded to the arena (version **v19**, active since 21 December 2026,
   arena version id `ver_1ad66bd98d3f`).
 
+**Final bounty verification (22 Dec 2026, live API): 100 ranked sets (41W-33L-26D across all versions), active version v19, rating 1652 vs house-starter 847.** Set 100: won 2-0 vs claude-sama-01/v39, replay https://battle.training/matches/m_47a45f6ab815
+
 ## Disclosure
 
 This repository is my entry to the battle.training BOT BOUNTY on promotedby.ai, a
